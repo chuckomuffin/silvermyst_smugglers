@@ -46,18 +46,32 @@ end
 function Util.RealmName()
     if GetNormalizedRealmName then
         local r = GetNormalizedRealmName()
-        if r and r ~= "" then return r end
+        if r and r ~= "" then return Util.CanonRealm(r) end
     end
-    local r = GetRealmName and GetRealmName() or "Unknown"
-    return (string.gsub(r, "[%s%-]", ""))
+    local r = GetRealmName and GetRealmName() or ""
+    return Util.CanonRealm(r)
 end
 
--- Always store characters as "Name-Realm" so roster names and addon message
--- senders line up.
+-- Realm names can arrive written differently ("Silver Hand", "SilverHand",
+-- "Silver-Hand"), so strip everything but letters and digits.
+function Util.CanonRealm(realm)
+    return (string.gsub(realm or "", "[%s%-'%.]", ""))
+end
+
+-- Store characters under one canonical spelling so roster names and addon
+-- message senders line up: "Name-Realm", or just "Name" when the game reports
+-- no realm at all (WoW Forever's mega-realms do this). Names may contain spaces.
 function Util.FullName(name)
-    if not name or name == "" then return nil end
-    if string.find(name, "-", 1, true) then return name end
-    return name .. "-" .. Util.RealmName()
+    if not name then return nil end
+    local short, realm = string.match(name, "^([^%-]+)%-?(.*)$")
+    if not short then return nil end
+    short = string.gsub(short, "^%s+", "")
+    short = string.gsub(short, "%s+$", "")
+    if short == "" then return nil end
+    realm = Util.CanonRealm(realm)
+    if realm == "" then realm = Util.CanonRealm(Util.RealmName()) end
+    if realm == "" then return short end
+    return short .. "-" .. realm
 end
 
 function Util.ShortName(full)
@@ -68,14 +82,15 @@ end
 function Util.PlayerFullName()
     local name, realm = UnitFullName and UnitFullName("player")
     if not name then name = UnitName("player") end
-    if not realm or realm == "" then realm = Util.RealmName() end
-    return name .. "-" .. realm
+    return Util.FullName(name .. "-" .. (realm or ""))
 end
 
 function Util.GuildKey()
     local guildName = GetGuildInfo("player")
     if not guildName then return nil end
-    return guildName .. "-" .. Util.RealmName()
+    local realm = Util.RealmName()
+    if realm == "" then return guildName end
+    return guildName .. "-" .. realm
 end
 
 function Util.Now()

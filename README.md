@@ -24,6 +24,7 @@ Everything is saved per character in `WTF/.../SavedVariables/SilvermystLedger.lu
 | `/sml bankalt` | Mark the current character as a guild bank alt (toggle) |
 | `/sml export`, `/sml exportbank` | Copyable CSV of the roster or the bank |
 | `/sml prune` | Forget members who have left the guild |
+| `/sml debug` | Print what the game reports for your name and talents (useful for bug reports) |
 
 The window has a search box (matches names, class, race, spec and professions, or item names on the bank tab), and hovering a row shows details.
 

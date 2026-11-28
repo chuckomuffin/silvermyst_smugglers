@@ -23,8 +23,8 @@ function Roster:Scan()
               online, _, classFile, _, _, _, _, _, guid = GetGuildRosterInfo(i)
         local full = Util.FullName(name)
         if full then
-            seen[full] = true
             local m = ns:Member(full, true)
+            seen[m] = true
             m.rank = rankName
             m.rankIndex = rankIndex
             m.level = level
@@ -50,13 +50,14 @@ function Roster:Scan()
         end
     end
 
-    for full, m in pairs(g.members) do
-        if not seen[full] and m.inGuild ~= false then
+    for _, m in pairs(g.members) do
+        if not seen[m] and m.inGuild ~= false then
             m.inGuild = false
             m.online = false
             m.leftTime = now
         end
     end
+    ns:MergeDuplicates()
     g.rosterScanned = now
     ns:Changed("roster")
 end

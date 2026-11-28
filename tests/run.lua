@@ -260,5 +260,108 @@ test("ledger window opens and draws both tabs", function()
     assert(string.find(said, "Frost"), said)
 end)
 
+-- WoW Forever reports no realm and allows names with spaces (seen in-game).
+local function foreverRoster()
+    return {
+        { name = "Orsten Vahlamed", level = 23, class = "Priest", classFile = "PRIEST", online = true },
+        { name = "Brother Bonky", level = 36, class = "Paladin", classFile = "PALADIN", online = true },
+        { name = "Lil Glen", level = 17, class = "Rogue", classFile = "ROGUE", online = false },
+    }
+end
+local function orsten(net, extra)
+    local o = {
+        name = "Orsten Vahlamed", realm = "", guild = GUILD, race = "Human", raceFile = "Human",
+        class = "Priest", classFile = "PRIEST", level = 23, roster = foreverRoster(),
+        talents = { { "Discipline", 5 }, { "Holy", 9 }, { "Shadow", 0 } },
+        skills = { { "Professions", true }, { "Tailoring", false, 95, 150 }, { "Enchanting", false, 100, 150 } },
+    }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    return H.Client.new(net, o)
+end
+local function bonky(net, extra)
+    local o = {
+        name = "Brother Bonky", realm = "", guild = GUILD, race = "Dwarf", raceFile = "Dwarf",
+        class = "Paladin", classFile = "PALADIN", level = 36, roster = foreverRoster(),
+        talents = { { "Holy", 0 }, { "Protection", 5 }, { "Retribution", 22 } },
+        skills = { { "Professions", true }, { "Mining", false, 150, 225 } },
+    }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    return H.Client.new(net, o)
+end
+local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+
+test("Forever: names with spaces and no realm give one record each", function()
+    local net = H.Network.new()
+    local a, b = orsten(net), bonky(net)
+    boot(net)
+    local members = a:Guild().members
+    eq(count(members), 3, "member count")
+    assert(members["Orsten Vahlamed"], "stored without a trailing dash")
+    eq(members["Brother Bonky"].spec.name, "Retribution", "synced spec")
+    eq(members["Orsten Vahlamed"].spec.name, "Holy", "own spec")
+end)
+
+test("Forever: syncing over and over never duplicates anyone", function()
+    local net = H.Network.new()
+    local a, b = orsten(net), bonky(net)
+    boot(net)
+    for _ = 1, 4 do
+        a:Slash("sync")
+        b:Slash("sync")
+        net:Advance(70)
+        a:Fire("GUILD_ROSTER_UPDATE")
+        b:Fire("GUILD_ROSTER_UPDATE")
+        net:Advance(5)
+    end
+    eq(count(a:Guild().members), 3, "Orsten's copy")
+    eq(count(b:Guild().members), 3, "Bonky's copy")
+end)
+
+test("sender spelled with a realm still matches the roster entry", function()
+    local net = H.Network.new()
+    local a = orsten(net)
+    local b = bonky(net, { senderName = "Brother Bonky-Forever Mega" })
+    boot(net)
+    a:Slash("sync")
+    net:Advance(70)
+    eq(count(a:Guild().members), 3, "no extra record")
+    eq(a:Guild().members["Brother Bonky"].spec.name, "Retribution", "addon data on the roster record")
+end)
+
+test("old saved records with a trailing dash are merged on login", function()
+    local net = H.Network.new()
+    local a = orsten(net)
+    a.env.SilvermystLedgerDB = { guilds = { [GUILD] = { members = {
+        ["Brother Bonky-"] = { name = "Brother Bonky-", rank = "Corsair", level = 36, race = "Dwarf" },
+        ["Brother Bonky"] = { name = "Brother Bonky", spec = { name = "Retribution", points = "0/5/22" },
+            dataTime = 1800000000, addonVersion = "0.1.0" },
+        ["Lil Glen-"] = { name = "Lil Glen-", rank = "Corsair", level = 17 },
+    } } } }
+    boot(net)
+    local members = a:Guild().members
+    eq(count(members), 3, "merged count")
+    eq(members["Brother Bonky-"], nil, "old key gone")
+    eq(members["Brother Bonky"].spec.name, "Retribution", "kept addon data")
+    eq(members["Brother Bonky"].race, "Dwarf", "kept roster data")
+    eq(members["Lil Glen"].level, 17, "re-keyed")
+end)
+
+test("spec comes from the specialization API when talent trees are empty", function()
+    local net = H.Network.new()
+    local a = orsten(net, { talents = false, specAPI = 3 })
+    boot(net)
+    eq(a:Guild().members["Orsten Vahlamed"].spec.name, "Shadow", "spec")
+end)
+
+test("/sml debug prints the client's answers", function()
+    local net = H.Network.new()
+    local a = orsten(net)
+    boot(net)
+    a:Slash("debug")
+    local said = table.concat(a.chat, "\n")
+    assert(string.find(said, "stored as: Orsten Vahlamed"), said)
+    assert(string.find(said, "spec read: Holy"), said)
+end)
+
 print(string.format("\n%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

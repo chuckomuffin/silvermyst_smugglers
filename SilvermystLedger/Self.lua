@@ -48,15 +48,65 @@ function Self:ReadSpec(group)
     return { name = Util.Clean(bestName or "?"), points = table.concat(pts, "/") }
 end
 
+-- Spec-based clients (one chosen specialization per talent group).
+local function SpecByID(group)
+    if not GetSpecialization or not GetSpecializationInfo then return nil end
+    local idx = GetSpecialization(false, false, group)
+    if not idx or idx == 0 then return nil end
+    local _, name = GetSpecializationInfo(idx, false, false, nil, nil, group)
+    if not name or name == "" then return nil end
+    return { name = Util.Clean(name), points = "" }
+end
+
 function Self:ReadSpecs()
-    local active = GetActiveTalentGroup and GetActiveTalentGroup(false, false) or 1
-    local numGroups = GetNumTalentGroups and GetNumTalentGroups(false, false) or 1
+    local active = (GetActiveTalentGroup and GetActiveTalentGroup(false, false))
+        or (GetActiveSpecGroup and GetActiveSpecGroup(false, false)) or 1
+    local numGroups = (GetNumTalentGroups and GetNumTalentGroups(false, false))
+        or (GetNumSpecGroups and GetNumSpecGroups(false, false)) or 1
+    local other = active == 1 and 2 or 1
+
     local primary = self:ReadSpec(active)
-    local secondary
-    if numGroups and numGroups > 1 then
-        secondary = self:ReadSpec(active == 1 and 2 or 1)
+    local secondary = (numGroups or 1) > 1 and self:ReadSpec(other) or nil
+    -- A tree with no points tells us nothing; try the specialization API.
+    if not primary or primary.name == "None" then
+        primary = SpecByID(active) or primary
+        if numGroups and numGroups > 1 then secondary = SpecByID(other) or secondary end
     end
     return primary, secondary
+end
+
+-- Print what the talent and name APIs return on this client, so problems on
+-- a new client (such as WoW Forever) can be diagnosed from one paste.
+function Self:Debug()
+    local function show(label, ...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        print("  " .. label .. ": " .. table.concat(parts, ", "))
+    end
+    local function exists(name) return _G[name] ~= nil and "yes" or "no" end
+    Util.Print("debug v" .. ns.VERSION)
+    if GetBuildInfo then show("build", GetBuildInfo()) end
+    show("UnitFullName", UnitFullName and UnitFullName("player"))
+    show("GetNormalizedRealmName", GetNormalizedRealmName and GetNormalizedRealmName())
+    show("GetRealmName", GetRealmName and GetRealmName())
+    show("stored as", Util.PlayerFullName())
+    show("GetNumTalentTabs exists", exists("GetNumTalentTabs"))
+    if GetNumTalentTabs then show("GetNumTalentTabs()", GetNumTalentTabs()) end
+    if GetTalentTabInfo then
+        for t = 1, 3 do show("GetTalentTabInfo(" .. t .. ")", GetTalentTabInfo(t)) end
+    end
+    show("GetActiveTalentGroup", GetActiveTalentGroup and GetActiveTalentGroup())
+    show("GetNumTalentGroups", GetNumTalentGroups and GetNumTalentGroups())
+    show("GetSpecialization", GetSpecialization and GetSpecialization())
+    if GetSpecialization and GetSpecializationInfo and GetSpecialization() then
+        show("GetSpecializationInfo", GetSpecializationInfo(GetSpecialization()))
+    end
+    show("C_SpecializationInfo", exists("C_SpecializationInfo"))
+    show("C_ClassTalents", exists("C_ClassTalents"))
+    show("C_Traits", exists("C_Traits"))
+    show("GetProfessions", exists("GetProfessions"))
+    local spec, spec2 = self:ReadSpecs()
+    show("spec read", spec and spec.name, spec and spec.points, spec2 and spec2.name)
 end
 
 function Self:ReadProfessions()
@@ -123,6 +173,12 @@ function Self:Update()
     end
     m.dataTime = m.dataTime or Util.Now()
     ns:Changed("roster")
+
+    -- Talent data can arrive a little after login; try again a few times.
+    if not spec and (self.specRetries or 0) < 6 then
+        self.specRetries = (self.specRetries or 0) + 1
+        ns:After(10 * self.specRetries, function() Self:Update() end)
+    end
 end
 
 local pending = false
@@ -138,6 +194,7 @@ end
 for _, ev in ipairs({
     "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED",
     "SKILL_LINES_CHANGED", "PLAYER_LEVEL_UP", "TRADE_SKILL_SHOW", "PLAYER_GUILD_UPDATE",
+    "PLAYER_SPECIALIZATION_CHANGED", "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED",
 }) do
     -- Some of these events do not exist on every client branch.
     pcall(ns.On, ns, ev, Soon)

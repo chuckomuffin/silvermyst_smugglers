@@ -48,7 +48,7 @@ function Harness.Network:Deliver(from, prefix, msg, channel, target)
     for _, c in ipairs(self.clients) do
         local ok = false
         if channel == "GUILD" then ok = (c.guild == from.guild)
-        elseif channel == "WHISPER" then ok = (c.fullName == target or c.name == target) end
+        elseif channel == "WHISPER" then ok = (c.fullName == target or c.name == string.match(target, "^[^%-]+")) end
         if ok and c.prefixes[prefix] then
             c:Fire("CHAT_MSG_ADDON", prefix, msg, channel, from.fullName)
         end
@@ -74,7 +74,8 @@ function Harness.Client.new(net, opts)
     local c = setmetatable({}, Harness.Client)
     c.net = net
     c.name, c.realm = opts.name, opts.realm or "Forever"
-    c.fullName = c.name .. "-" .. c.realm
+    -- How this character's name appears as the sender of addon messages.
+    c.fullName = opts.senderName or (c.realm == "" and c.name or (c.name .. "-" .. c.realm))
     c.guild = opts.guild
     c.opts = opts
     c.frames, c.timers, c.prefixes = {}, {}, {}
@@ -115,6 +116,7 @@ function Harness.Client:BuildEnv()
     }
     env.C_GuildInfo = { GuildRoster = function() c.rosterRequested = true end }
     env.GetNormalizedRealmName = function() return c.realm end
+    env.GetBuildInfo = function() return "1.60.1", "70790", "Nov 3 2026", 16001 end
     env.GetRealmName = function() return c.realm end
     env.UnitFullName = function(u) if u == "player" then return c.name, c.realm end end
     env.UnitName = function(u) if u == "player" then return c.name end end
@@ -141,13 +143,18 @@ function Harness.Client:BuildEnv()
     end
 
     -- Talents in the modern shape: id, name, description, icon, pointsSpent, ...
-    env.GetNumTalentTabs = function() return #o.talents end
+    env.GetNumTalentTabs = function() return o.talents and #o.talents or 0 end
     env.GetActiveTalentGroup = function() return 1 end
     env.GetNumTalentGroups = function() return o.talents2 and 2 or 1 end
     env.GetTalentTabInfo = function(tab, _, _, group)
         local set = (group == 2) and o.talents2 or o.talents
         local t = set[tab]
         return 100 + tab, t[1], "desc", 0, t[2], "bg", 0, true
+    end
+
+    if o.specAPI then
+        env.GetSpecialization = function() return o.specAPI end
+        env.GetSpecializationInfo = function(i) return 60 + i, ({ "Holy", "Discipline", "Shadow" })[i] end
     end
 
     -- Classic-style skill lines (no GetProfessions).
