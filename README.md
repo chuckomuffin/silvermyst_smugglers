@@ -1,0 +1,52 @@
+# Silvermyst Ledger
+
+A guild addon for **Silvermyst Smugglers** on World of Warcraft: Forever. It keeps a record of:
+
+- every guild member's **level, class, race, rank** and when they were last online
+- each member's **primary spec** (plus off spec with dual spec) and **professions** with skill levels
+- the **guild bank** contents and gold, or the bags and bank of any **bank alts**
+
+Everything is saved per character in `WTF/.../SavedVariables/SilvermystLedger.lua`, so the record persists between sessions, and can be exported as CSV.
+
+## Install
+
+1. Copy the `SilvermystLedger` folder into the Forever client's `Interface/AddOns/` folder. In the `World of Warcraft` install folder, Forever has its own subfolder beside `_classic_era_` and `_retail_` (probably `_forever_`).
+2. Restart the game, or `/reload`, and make sure "Silvermyst Ledger" is enabled in the AddOns list on the character screen.
+
+## Use
+
+| Command | What it does |
+| --- | --- |
+| `/sml` (or `/ledger`) | Open or close the ledger window |
+| `/sml roster`, `/sml bank` | Open on the roster or guild bank tab |
+| `/sml who <name>` | Print one member's record in chat |
+| `/sml sync` | Ask online members for their data and share yours |
+| `/sml bankalt` | Mark the current character as a guild bank alt (toggle) |
+| `/sml export`, `/sml exportbank` | Copyable CSV of the roster or the bank |
+| `/sml prune` | Forget members who have left the guild |
+
+The window has a search box (matches names, class, race, spec and professions, or item names on the bank tab), and hovering a row shows details.
+
+## How the data is gathered
+
+- **Level, class, rank, online state** come from the guild roster for everyone, with no addon needed on their side.
+- **Race** comes from the roster when the game has the member cached, from seeing them (target, mouseover, group), or from their addon.
+- **Spec and professions** cannot be read for other players through the game API, so **each member needs the addon installed**. It reports its own character to the guild over a hidden addon channel, and everyone else stores it. Members without the addon show "no addon" in the window. A member can only ever report their own character.
+- **Guild bank**: whoever opens the guild bank vault records every tab they can view (tabs they can't view keep what a higher rank last saw). The snapshot is then shared with every online member, and members who log in later get it automatically.
+- **Bank alts**: if your guild keeps stock on bank characters instead, log in on that character and type `/sml bankalt`. Its bags are recorded whenever they change and its bank whenever it visits a banker. These snapshots are shared the same way.
+
+The more officers and members run the addon, the more complete and current everyone's copy is.
+
+## Game version
+
+Targets the **WoW Forever** client, patch 1.60.1, **Interface 16001** (from the [warcraft.wiki.gg build list](https://warcraft.wiki.gg/wiki/Public_client_builds)). The `.toc` also lists Classic Era (11509), and the code falls back to older API names where Forever might differ. If a Forever patch changes the interface number and the addon shows as "out of date", update the first line of `SilvermystLedger.toc` or tick "Load out of date AddOns".
+
+Not yet confirmed in-game: whether Forever has the guild bank vault (both vault and bank-alt modes are built in for that reason), and the exact profession API. On a non-English client, professions are found by the "Professions"/"Secondary Skills" headings, which may need a translation.
+
+## Tests
+
+The logic runs outside the game in a small fake WoW client (Lua 5.1, the same Lua the game uses). It simulates several guild members exchanging data:
+
+```sh
+lua5.1 tests/run.lua
+```
