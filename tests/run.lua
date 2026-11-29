@@ -62,7 +62,7 @@ local function boot(net)
 end
 
 test("all addon files compile under Lua 5.1", function()
-    for _, f in ipairs({ "Util", "Core", "Self", "Roster", "Sync", "Bank", "ServerData", "ServerImport", "UI" }) do
+    for _, f in ipairs({ "Util", "Core", "Self", "Roster", "Sync", "Bank", "ServerData", "ServerImport", "Lottery", "UI" }) do
         assert(loadfile("SilvermystLedger/" .. f .. ".lua"))
     end
 end)
@@ -426,6 +426,227 @@ test("guild key with a realm still matches the server's guild name", function()
     local I = a.ns.ServerImport
     assert(I:Matches({ guild = "Silvermyst Smugglers" }, "Silvermyst Smugglers-Forever"))
     assert(not I:Matches({ guild = "Silvermyst" }, "Silvermyst Smugglers"))
+end)
+
+-- Weekly lottery.
+local function bankWithLog(log, money)
+    return { money = money or 5000000, log = log, tabs = { { name = "Mats", viewable = true, slots = {} } } }
+end
+
+local function drawFor(client, extra)
+    local now = client.clock
+    local d = {
+        week = "2027-01-17", start = now - 8 * 86400, ["end"] = now - 86400, drawn = now - 80000,
+        deposited = 1000000, percent = 5, prize = 50000, entries = { "Brother Bonky", "Lil Glen" },
+        winner = "Lil Glen",
+    }
+    for k, v in pairs(extra or {}) do d[k] = v end
+    return d
+end
+
+local function serverLottery(client, draws, banker)
+    return {
+        rules = { enabled = true, percent = 5, weekday = "Sunday", time = "21:00", tz = "America/Los_Angeles" },
+        current = { week = "2027-01-24", start = client.clock - 86400, ["end"] = client.clock + 6 * 86400,
+            drawAt = client.clock + 6 * 86400 + 3600, deposited = 0, prize = 0, entries = {} },
+        draws = draws, banker = banker,
+    }
+end
+
+test("lottery: the guild bank money log is read into deposits, once each", function()
+    local net = H.Network.new()
+    local a = orsten(net, { guildBank = bankWithLog({
+        { "deposit", "Brother Bonky", 1000000, 0, 0, 0, 2 },
+        { "withdrawal", "Orsten Vahlamed", 50000, 0, 0, 0, 1 },
+        { "deposit", "Lil Glen", 50000, 0, 0, 0, 0 },
+        { "deposit", "Lil Glen", 50000, 0, 0, 0, 0 },
+        { "deposit", "Ancient Pirate", 10000, 0, 2, 0, 0 },
+    }) })
+    boot(net)
+    a:Fire("GUILDBANKFRAME_OPENED")
+    net:Advance(3)
+    eq(a.queriedLog, 7, "money log requested with MAX_GUILDBANK_TABS + 1")
+    local l = a.ns.Lottery:State()
+    eq(#l.deposits, 3, "two Glen deposits in one hour stay two, withdrawals and old entries skipped")
+    local bonkyDep = l.deposits[3].name == "Brother Bonky" and l.deposits[3] or l.deposits[1]
+    eq(bonkyDep.hi - bonkyDep.lo, 3600, "an hour-wide window")
+
+    -- An hour later the log says one hour more; nothing new is added.
+    a:Fire("GUILDBANKFRAME_CLOSED")
+    net:Advance(3600)
+    a.opts.guildBank.log[1][7] = 3
+    a.opts.guildBank.log[3][7], a.opts.guildBank.log[4][7] = 1, 1
+    a:Fire("GUILDBANKFRAME_OPENED")
+    net:Advance(3)
+    eq(#a.ns.Lottery:State().deposits, 3, "rescan adds nothing")
+    local rows = a.ns.Lottery:CurrentEntries()
+    eq(#rows, 2, "one entry per character")
+    eq(rows[1].name, "Brother Bonky", "first depositor first")
+    eq(rows[2].total, 100000, "Glen's two deposits")
+end)
+
+test("lottery: your own deposit is recorded exactly and matches the log", function()
+    local net = H.Network.new()
+    local b = bonky(net, { money = 2000000, guildBank = bankWithLog({}) })
+    boot(net)
+    b:Fire("GUILDBANKFRAME_OPENED")
+    net:Advance(3)
+    b.env.DepositGuildBankMoney(250000)
+    net:Advance(1)
+    local l = b.ns.Lottery:State()
+    eq(#l.deposits, 1, "own deposit")
+    eq(l.deposits[1].lo, l.deposits[1].hi, "exact time")
+    b:Fire("GUILDBANK_UPDATE_MONEY")
+    net:Advance(4)
+    eq(#l.deposits, 1, "log entry for the same deposit is merged")
+end)
+
+test("lottery: only officers choose the Guild Banker, and it syncs", function()
+    local net = H.Network.new()
+    local a, b = orsten(net), bonky(net, { officer = false })
+    boot(net)
+    b:Slash("banker")
+    eq(b.ns.Lottery:Banker(), nil, "non-officer refused")
+    a:Slash("banker")
+    net:Advance(3)
+    eq(a.ns.Lottery:Banker(), "Orsten Vahlamed", "officer set themself")
+    eq(b.ns.Lottery:Banker(), "Orsten Vahlamed", "synced to the guild")
+    assert(a.ns.Lottery:IsBanker() and not b.ns.Lottery:IsBanker(), "IsBanker")
+    a:Slash("banker Brother Bonky")
+    net:Advance(3)
+    assert(b.ns.Lottery:IsBanker(), "Bonky is the Banker now")
+end)
+
+test("lottery: the Banker's payout window withdraws, mails, marks paid and announces", function()
+    local net = H.Network.new()
+    local a = orsten(net, { money = 100, guildBank = bankWithLog({}, 3000000) })
+    local b = bonky(net)
+    boot(net)
+    a:Slash("banker")
+    net:Advance(3)
+    b.ns.Lottery:Import(serverLottery(b, { drawFor(b) }))
+    eq(b.ns.Lottery.window, nil, "no window for a member who is not the Banker")
+
+    local L = a.ns.Lottery
+    L:Import(serverLottery(a, { drawFor(a) }))
+    local w = assert(L.window, "window opened")
+    assert(w:IsShown(), "shown")
+    assert(not w.withdraw:IsEnabled(), "withdraw needs the guild bank")
+    assert(not w.mail:IsEnabled(), "mail needs the withdraw first")
+    assert(string.find(w.body.text, "Lil Glen won"), w.body.text)
+
+    -- It can't be dismissed.
+    w:Hide()
+    net:Advance(1)
+    assert(w:IsShown(), "came back after being hidden")
+
+    w.mail:Click()
+    eq(#a.mail, 0, "mail before withdrawing does nothing")
+    a:Fire("GUILDBANKFRAME_OPENED")
+    net:Advance(1)
+    assert(w.withdraw:IsEnabled(), "withdraw enabled at the bank")
+    w.withdraw:Click()
+    net:Advance(1)
+    eq(a.withdrawn, 50000, "withdrew the prize")
+    assert(L:Progress(L.due).withdrawn, "withdraw step done")
+    w.withdraw:Click()
+    eq(a.withdrawn, 50000, "a second click withdraws nothing more")
+    a:Fire("GUILDBANKFRAME_CLOSED")
+    assert(not w.mail:IsEnabled(), "mail needs a mailbox")
+
+    a:Fire("MAIL_SHOW")
+    assert(w.mail:IsEnabled(), "mail enabled at the mailbox")
+    w.mail:Click()
+    net:Advance(2)
+    eq(#a.mail, 1, "one letter")
+    eq(a.mail[1].to, "Lil Glen", "to the winner")
+    eq(a.mail[1].money, 50000, "with the prize")
+    assert(not w:IsShown(), "window closed once both steps are done")
+    eq(L.due, nil, "nothing left to pay")
+    local paid = L:State().paid["2027-01-17"]
+    eq(paid.winner, "Lil Glen", "paid mark for the server")
+    eq(#a.said, 1, "announced")
+    eq(a.said[1].channel, "GUILD", "in guild chat")
+    assert(string.find(a.said[1].msg, "Lil Glen won 5g"), a.said[1].msg)
+    net:Advance(1)
+    assert(b.ns.Lottery:IsPaid(b.ns.Lottery:Server().draws[1]), "other members see it paid")
+    net:Advance(5)
+    assert(not w:IsShown(), "stays closed")
+end)
+
+test("lottery: payout survives a logout between the two steps, oldest week first", function()
+    local net = H.Network.new()
+    local a = orsten(net, { money = 0, guildBank = bankWithLog({}, 3000000), withdrawLimit = 60000 })
+    boot(net)
+    a:Slash("banker")
+    local L = a.ns.Lottery
+    L:Import(serverLottery(a, {
+        drawFor(a, { week = "2027-01-10", prize = 40000 }),
+        drawFor(a, { week = "2027-01-17", prize = 70000 }),
+    }))
+    eq(L.due.week, "2027-01-10", "oldest unpaid week first")
+    a:Fire("GUILDBANKFRAME_OPENED")
+    net:Advance(1)
+    L.window.withdraw:Click()
+    net:Advance(1)
+    assert(L:Progress(L.due).withdrawn, "first prize withdrawn")
+
+    -- Log out and back in: the withdraw is remembered.
+    local saved = a.env.SilvermystLedgerDB
+    local net2 = H.Network.new()
+    -- Postage is 30 copper, so the Banker needs a little gold of their own.
+    local a2 = orsten(net2, { money = a.opts.money + 30, guildBank = bankWithLog({}, 3000000), withdrawLimit = 60000 })
+    a2.env.SilvermystLedgerDB = saved
+    boot(net2)
+    net2:Advance(10)
+    local L2 = a2.ns.Lottery
+    assert(L2.window and L2.window:IsShown(), "window again after login")
+    assert(not L2.window.withdraw:IsEnabled() and L2:Progress(L2.due).withdrawn, "withdraw still done")
+    a2:Fire("MAIL_SHOW")
+    L2.window.mail:Click()
+    net2:Advance(2)
+    eq(L2.due.week, "2027-01-17", "on to the next week")
+    a2:Fire("MAIL_CLOSED")
+    a2:Fire("GUILDBANKFRAME_OPENED")
+    net2:Advance(1)
+    L2.window.withdraw:Click()
+    net2:Advance(1)
+    eq(a2.withdrawn, nil, "over the daily withdraw limit: refused")
+    local said = table.concat(a2.chat, "\n")
+    assert(string.find(said, "withdraw only 6g more today"), said)
+end)
+
+test("lottery: the lottery tab and /sml lottery show the week", function()
+    local net = H.Network.new()
+    local a = orsten(net)
+    boot(net)
+    a.ns.Lottery:Import(serverLottery(a, { drawFor(a, { paid = a.clock }) }))
+    a:Slash("lottery")
+    local said = table.concat(a.chat, "\n")
+    assert(string.find(said, "Last winner: Lil Glen, 5g %(paid%)"), said)
+    assert(string.find(said, "Week ending .*: Lil Glen, 5g of 100g deposited, 2 entries, paid"), said)
+    eq(a.ns.UI.tab, "lottery", "lottery tab shown")
+    assert(string.find(a.ns.Lottery:ExportCSV(), "2027%-01%-17,\"Lil Glen\",50000,1000000,2,yes"), "csv")
+end)
+
+test("lottery: results from the server reach the game, and the Banker is asked to pay", function()
+    local net = H.Network.new()
+    local a, b = orsten(net), bonky(net)
+    loadServerData(a)
+    loadServerData(b)
+    boot(net)
+    net:Advance(10)
+    local srv = a.ns.Lottery:Server()
+    eq(#srv.draws, 2, "two weeks drawn")
+    eq(srv.draws[2].winner, "Brother Bonky", "winner")
+    eq(srv.draws[2].prize, 50000, "5% of 100g")
+    eq(a.ns.Lottery:Banker(), "Orsten Vahlamed", "Banker setting from the server")
+    local L = a.ns.Lottery
+    assert(L.window and L.window:IsShown(), "the Banker gets the payout window")
+    eq(L.due.week, "2026-09-20", "oldest unpaid week first")
+    assert(not (b.ns.Lottery.window and b.ns.Lottery.window:IsShown()), "nobody else does")
+    local said = table.concat(b.chat, "\n")
+    assert(string.find(said, "Brother Bonky wins 5g"), said)
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))

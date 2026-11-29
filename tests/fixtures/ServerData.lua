@@ -27,6 +27,59 @@ SilvermystLedgerServerData = {
 	},
 	["fetched"] = 1790000200,
 	["guild"] = "Silvermyst Smugglers",
+	["lottery"] = {
+		["banker"] = {
+			["by"] = "Orsten Vahlamed",
+			["name"] = "Orsten Vahlamed",
+			["time"] = 1790000045,
+		},
+		["current"] = {
+			["deposited"] = 0,
+			["drawAt"] = 1791176400,
+			["end"] = 1791172800,
+			["entries"] = {},
+			["prize"] = 0,
+			["start"] = 1790568000,
+			["week"] = "2026-10-04",
+		},
+		["draws"] = {
+			{
+				["deposited"] = 200000,
+				["drawn"] = 1790600000,
+				["end"] = 1789963200,
+				["entries"] = {
+					"Lil Glen",
+				},
+				["percent"] = 5,
+				["prize"] = 10000,
+				["start"] = 1789358400,
+				["week"] = "2026-09-20",
+				["winner"] = "Lil Glen",
+			},
+			{
+				["deposited"] = 1000000,
+				["drawn"] = 1790600000,
+				["end"] = 1790568000,
+				["entries"] = {
+					"Brother Bonky",
+				},
+				["percent"] = 5,
+				["prize"] = 50000,
+				["start"] = 1789963200,
+				["week"] = "2026-09-27",
+				["winner"] = "Brother Bonky",
+			},
+		},
+		["rules"] = {
+			["enabled"] = true,
+			["percent"] = 5,
+			["repeatWinners"] = true,
+			["settleMinutes"] = 60,
+			["time"] = "21:00",
+			["tz"] = "America/Los_Angeles",
+			["weekday"] = "Sunday",
+		},
+	},
 	["members"] = {
 		["Brother Bonky"] = {
 			["addonVersion"] = "1",
@@ -71,7 +124,7 @@ SilvermystLedgerServerData = {
 			["zone"] = "Elwynn",
 		},
 		["Orsten Vahlamed"] = {
-			["addonVersion"] = "0.1.1",
+			["addonVersion"] = "0.2.0",
 			["class"] = "Priest",
 			["classFile"] = "PRIEST",
 			["dataTime"] = 1790000005,
@@ -106,5 +159,5 @@ SilvermystLedgerServerData = {
 		},
 	},
 	["updated"] = 1790000100,
-	["version"] = 1,
+	["version"] = 3,
 }

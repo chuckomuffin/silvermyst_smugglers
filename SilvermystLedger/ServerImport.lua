@@ -86,6 +86,7 @@ function Import:Run()
     end
     g.serverVersion = version
     g.serverFetched = data.fetched
+    if ns.Lottery and type(data.lottery) == "table" then ns.Lottery:Import(data.lottery) end
     ns:MergeDuplicates()
     if members > 0 or banks > 0 then
         ns:Changed("roster")

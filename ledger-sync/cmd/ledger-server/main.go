@@ -9,6 +9,16 @@
 // Settings come from the environment: LEDGER_ADDR (default ":8080"),
 // LEDGER_DATA (default "./data"), LEDGER_TRUST_PROXY=1 to log and rate limit
 // by X-Forwarded-For when running behind a reverse proxy.
+//
+// The weekly lottery (see internal/guild/lottery.go):
+//
+//	LEDGER_LOTTERY=0                    turn it off (on by default)
+//	LEDGER_LOTTERY_PERCENT=5            prize, as a percent of the week's deposits
+//	LEDGER_LOTTERY_DAY=Sunday           the week closes on this day...
+//	LEDGER_LOTTERY_TIME=21:00           ...at this time (24-hour)...
+//	LEDGER_LOTTERY_TZ=America/Los_Angeles  ...in this time zone
+//	LEDGER_LOTTERY_SETTLE_MINUTES=60    wait this long after the close before drawing
+//	LEDGER_LOTTERY_REPEAT_WINNERS=1     0: last week's winner can't win again in a row
 package main
 
 import (
@@ -19,11 +29,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	_ "time/tzdata" // the container image has no time zone files
+
 	"github.com/chuckomuffin/silvermyst_smugglers/ledger-sync/internal/api"
+	"github.com/chuckomuffin/silvermyst_smugglers/ledger-sync/internal/guild"
 	"github.com/chuckomuffin/silvermyst_smugglers/ledger-sync/internal/store"
 )
 
@@ -52,10 +66,15 @@ func main() {
 	}
 	switch cmd {
 	case "serve":
+		rules, err := lotteryRules(os.Getenv)
+		if err != nil {
+			log.Fatal(err)
+		}
 		st, err := store.Open(dataDir)
 		if err != nil {
 			log.Fatal(err)
 		}
+		go runLottery(st, rules)
 		serve(addr, st)
 	case "add-guild":
 		if len(os.Args) < 3 {
@@ -98,6 +117,86 @@ func main() {
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q (serve, add-guild, list-guilds, healthcheck)\n", cmd)
 		os.Exit(2)
+	}
+}
+
+// lotteryRules reads the LEDGER_LOTTERY_* settings.
+func lotteryRules(getenv func(string) string) (guild.Rules, error) {
+	r := guild.DefaultRules()
+	flag := func(key string, dst *bool) error {
+		switch strings.ToLower(getenv(key)) {
+		case "":
+		case "1", "true", "yes", "on":
+			*dst = true
+		case "0", "false", "no", "off":
+			*dst = false
+		default:
+			return fmt.Errorf("%s must be 1 or 0", key)
+		}
+		return nil
+	}
+	if err := flag("LEDGER_LOTTERY", &r.Enabled); err != nil {
+		return r, err
+	}
+	if err := flag("LEDGER_LOTTERY_REPEAT_WINNERS", &r.RepeatWinners); err != nil {
+		return r, err
+	}
+	if v := getenv("LEDGER_LOTTERY_PERCENT"); v != "" {
+		p, err := strconv.ParseFloat(strings.TrimSuffix(v, "%"), 64)
+		if err != nil {
+			return r, fmt.Errorf("LEDGER_LOTTERY_PERCENT: %w", err)
+		}
+		r.Percent = p
+	}
+	if v := getenv("LEDGER_LOTTERY_SETTLE_MINUTES"); v != "" {
+		m, err := strconv.Atoi(v)
+		if err != nil {
+			return r, fmt.Errorf("LEDGER_LOTTERY_SETTLE_MINUTES: %w", err)
+		}
+		r.SettleMinutes = m
+	}
+	if v := getenv("LEDGER_LOTTERY_DAY"); v != "" {
+		r.Weekday = v
+	}
+	if v := getenv("LEDGER_LOTTERY_TIME"); v != "" {
+		r.Time = v
+	}
+	if v := getenv("LEDGER_LOTTERY_TZ"); v != "" {
+		r.TZ = v
+	}
+	if err := r.Prepare(); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+// runLottery checks every guild once a minute and draws weeks that closed.
+func runLottery(st *store.Store, rules guild.Rules) {
+	if rules.Enabled {
+		log.Printf("Lottery: %g%% of each week's deposits, week closes %s %s %s, draw %d minutes later",
+			rules.Percent, rules.Weekday, rules.Time, rules.TZ, rules.SettleMinutes)
+	}
+	for {
+		for _, e := range st.Guilds() {
+			err := st.Update(e, func(g *guild.Guild) (bool, error) {
+				before := 0
+				if g.Lottery != nil {
+					before = len(g.Lottery.Draws)
+				}
+				changed := g.RunLottery(rules, time.Now())
+				if g.Lottery != nil && len(g.Lottery.Draws) > before {
+					for _, d := range g.Lottery.Draws[before:] {
+						log.Printf("%s: lottery for week %s: %d entries, %d copper deposited, winner %q wins %d copper",
+							e.Name, d.Week, len(d.Entries), d.Deposited, d.Winner, d.Prize)
+					}
+				}
+				return changed, nil
+			})
+			if err != nil {
+				log.Printf("lottery %s: %v", e.ID, err)
+			}
+		}
+		time.Sleep(time.Minute)
 	}
 }
 

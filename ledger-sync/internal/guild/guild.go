@@ -45,6 +45,7 @@ type Guild struct {
 	Banks   map[string]map[string]any `json:"banks"`
 	// When each member's roster fields were last read in game.
 	RosterTimes map[string]int64 `json:"rosterTimes,omitempty"`
+	Lottery     *Lottery         `json:"lottery,omitempty"`
 }
 
 // Upload is what the uploader sends: the guild's table from SavedVariables.
@@ -52,6 +53,7 @@ type Upload struct {
 	RosterScanned float64                   `json:"rosterScanned"`
 	Members       map[string]map[string]any `json:"members"`
 	Banks         map[string]map[string]any `json:"banks"`
+	Lottery       *LotteryUpload            `json:"lottery,omitempty"`
 }
 
 // Public is what members download.
@@ -61,16 +63,20 @@ type Public struct {
 	Updated int64                     `json:"updated"`
 	Members map[string]map[string]any `json:"members"`
 	Banks   map[string]map[string]any `json:"banks"`
+	Lottery *LotteryPublic            `json:"lottery,omitempty"`
 }
 
 // Result says what an upload changed.
 type Result struct {
-	MembersAdded   int `json:"membersAdded"`
-	MembersUpdated int `json:"membersUpdated"`
-	BanksUpdated   int `json:"banksUpdated"`
+	MembersAdded   int  `json:"membersAdded"`
+	MembersUpdated int  `json:"membersUpdated"`
+	BanksUpdated   int  `json:"banksUpdated"`
+	LotteryUpdated bool `json:"lotteryUpdated"`
 }
 
-func (r Result) Changed() bool { return r.MembersAdded+r.MembersUpdated+r.BanksUpdated > 0 }
+func (r Result) Changed() bool {
+	return r.MembersAdded+r.MembersUpdated+r.BanksUpdated > 0 || r.LotteryUpdated
+}
 
 func New(name string) *Guild {
 	return &Guild{
@@ -80,7 +86,8 @@ func New(name string) *Guild {
 }
 
 func (g *Guild) Public() Public {
-	return Public{Name: g.Name, Version: g.Version, Updated: g.Updated, Members: g.Members, Banks: g.Banks}
+	return Public{Name: g.Name, Version: g.Version, Updated: g.Updated, Members: g.Members, Banks: g.Banks,
+		Lottery: g.Lottery.Public()}
 }
 
 // Validate rejects uploads that are too large or not shaped like addon data.
@@ -106,6 +113,9 @@ func (u *Upload) Validate() error {
 		if err := checkValue(b, 0); err != nil {
 			return fmt.Errorf("bank %q: %w", key, err)
 		}
+	}
+	if err := u.Lottery.validate(); err != nil {
+		return fmt.Errorf("lottery: %w", err)
 	}
 	return nil
 }
@@ -244,9 +254,10 @@ func (g *Guild) Merge(u *Upload, now time.Time) Result {
 		res.BanksUpdated++
 	}
 
+	res.LotteryUpdated = g.mergeLottery(u.Lottery, now)
+
 	if res.Changed() {
-		g.Version++
-		g.Updated = now.Unix()
+		g.bump(now)
 	}
 	return res
 }

@@ -43,6 +43,24 @@ The guild name must match the in-game guild name.
 - Officer notes are stripped by both the uploader and the server, since they would otherwise be visible to every member.
 - Anyone holding the token can upload. Merging only ever accepts *newer* data and rejects timestamps more than a day in the future, but a member with the token could still upload made-up data. Keep the token inside the guild.
 
+### Weekly lottery
+
+The server runs the guild bank lottery (see the main README for how it plays in game). Once a minute it checks whether a week has closed. After the settle delay, it draws a winner from everyone who deposited gold that week (one entry each) and publishes the result. The Guild Banker's addon pays the winner and reports back. Draw results are in the server log and in the guild record.
+
+Settings, in `docker-compose.yml` under `environment` (restart the container after changing them):
+
+| Variable | Default | |
+| --- | --- | --- |
+| `LEDGER_LOTTERY` | `1` | `0` turns the lottery off |
+| `LEDGER_LOTTERY_PERCENT` | `5` | Prize, as a percent of all gold deposited that week |
+| `LEDGER_LOTTERY_DAY` | `Sunday` | The week closes on this day... |
+| `LEDGER_LOTTERY_TIME` | `21:00` | ...at this time (24-hour)... |
+| `LEDGER_LOTTERY_TZ` | `America/Los_Angeles` | ...in this time zone |
+| `LEDGER_LOTTERY_SETTLE_MINUTES` | `60` | Wait this long after the close before drawing, so late uploads still count |
+| `LEDGER_LOTTERY_REPEAT_WINNERS` | `1` | `0`: last week's winner can't win again in a row (unless they're the only entry) |
+
+How deposits are counted: the guild bank's money log only says how many hours ago each entry happened, so every sighting is a one-hour window. Sightings of the same deposit (same name and amount, overlapping windows) from different members are merged into one, so a deposit is never counted twice. Deposits are kept for 35 days. A week that closed while the server was off is drawn when it starts again (up to 4 weeks back). Weeks with no deposits have no winner.
+
 ### Data and backups
 
 Everything lives in the `ledger-data` Docker volume as plain JSON: `guilds.json` (guild names and token hashes, never the tokens themselves) and one `guild-<id>.json` per guild, with a `.bak` of the previous write. Back it up with:
@@ -57,7 +75,7 @@ docker compose cp ledger:/data ./ledger-backup
 | --- | --- |
 | `GET /healthz` | `ok`, no token needed |
 | `GET /api/v1/guild` | The merged guild record as JSON. Supports `ETag`/`If-None-Match` and gzip |
-| `POST /api/v1/upload` | The guild's table from SavedVariables as JSON (`members`, `banks`, `rosterScanned`), optionally gzip |
+| `POST /api/v1/upload` | The guild's table from SavedVariables as JSON (`members`, `banks`, `rosterScanned`, `lottery`), optionally gzip |
 
 Both `/api` routes need `Authorization: Bearer <guild token>`.
 

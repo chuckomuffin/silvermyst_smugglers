@@ -26,6 +26,31 @@ SilvermystLedgerDB = {
 					["time"] = 1790000032,
 				},
 			},
+			["lottery"] = {
+				["banker"] = {
+					["by"] = "Orsten Vahlamed",
+					["name"] = "Orsten Vahlamed",
+					["time"] = 1790000045,
+				},
+				["deposits"] = {
+					{
+						["amount"] = 200000,
+						["hi"] = 1789906431,
+						["lo"] = 1789902831,
+						["name"] = "Lil Glen",
+					}, -- [1]
+					{
+						["amount"] = 1000000,
+						["hi"] = 1789982031,
+						["lo"] = 1789978431,
+						["name"] = "Brother Bonky",
+					}, -- [2]
+				},
+				["paid"] = {
+				},
+				["payout"] = {
+				},
+			},
 			["members"] = {
 				["Brother Bonky"] = {
 					["addonVersion"] = "1",
@@ -72,7 +97,7 @@ SilvermystLedgerDB = {
 					["zone"] = "Elwynn",
 				},
 				["Orsten Vahlamed"] = {
-					["addonVersion"] = "0.1.1",
+					["addonVersion"] = "0.2.0",
 					["class"] = "Priest",
 					["classFile"] = "PRIEST",
 					["dataTime"] = 1790000005,

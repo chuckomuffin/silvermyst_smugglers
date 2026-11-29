@@ -6,7 +6,7 @@
 local Harness = {}
 
 local ADDON_DIR = "SilvermystLedger/"
-local FILES = { "Util.lua", "Core.lua", "Self.lua", "Roster.lua", "Sync.lua", "Bank.lua", "ServerImport.lua", "UI.lua" }
+local FILES = { "Util.lua", "Core.lua", "Self.lua", "Roster.lua", "Sync.lua", "Bank.lua", "ServerImport.lua", "Lottery.lua", "UI.lua" }
 
 -- Frames accept any method call; only scripts, events and shown state matter.
 local function NewFrame(client)
@@ -26,10 +26,21 @@ local function NewFrame(client)
         if client.unknownEvents[ev] then error("Attempt to register unknown event \"" .. ev .. "\"") end
         self.events[ev] = true
     end
-    f.Show = function(self) self.shown = true end
-    f.Hide = function(self) self.shown = false end
+    f.Show = function(self)
+        local was = self.shown
+        self.shown = true
+        if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+    f.Hide = function(self)
+        local was = self.shown
+        self.shown = false
+        if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+    end
     f.IsShown = function(self) return self.shown end
     f.SetText = function(self, t) self.text = t end
+    f.SetEnabled = function(self, on) self.enabled = on and true or false end
+    f.IsEnabled = function(self) return self.enabled ~= false end
+    f.Click = function(self) if self.scripts.OnClick then self.scripts.OnClick(self) end end
     f.GetText = function(self) return self.text or "" end
     table.insert(client.frames, f)
     return f
@@ -179,6 +190,38 @@ function Harness.Client:BuildEnv()
         end
         env.GetGuildBankMoney = function() return gb.money end
         env.QueryGuildBankTab = function() end
+
+        -- Money log: gb.log = { { kind, name, copper, years, months, days, hours }, ... }
+        gb.log = gb.log or {}
+        env.MAX_GUILDBANK_TABS = 6
+        env.QueryGuildBankLog = function(tab)
+            c.queriedLog = tab
+            table.insert(c.timers, { at = c.clock + 0.5, fn = function() c:Fire("GUILDBANKLOG_UPDATE") end })
+        end
+        env.GetNumGuildBankMoneyTransactions = function() return #gb.log end
+        env.GetGuildBankMoneyTransaction = function(i)
+            local e = assert(gb.log[i], "money log index out of range crashes the real client")
+            return e[1], e[2], e[3], e[4] or 0, e[5] or 0, e[6] or 0, e[7] or 0
+        end
+        env.CanWithdrawGuildBankMoney = function() return o.canWithdraw ~= false end
+        env.GetGuildBankWithdrawMoney = function() return o.withdrawLimit or -1 end
+        env.WithdrawGuildBankMoney = function(amount)
+            c.withdrawn = (c.withdrawn or 0) + amount
+            table.insert(c.timers, { at = c.clock + 0.3, fn = function()
+                gb.money = gb.money - amount
+                o.money = (o.money or 0) + amount
+                c:Fire("PLAYER_MONEY")
+            end })
+        end
+        env.DepositGuildBankMoney = function(amount)
+            -- Like the real server, the gold moves a moment later.
+            table.insert(c.timers, { at = c.clock + 0.3, fn = function()
+                gb.money = gb.money + amount
+                o.money = (o.money or 0) - amount
+                table.insert(gb.log, { "deposit", c.name, amount, 0, 0, 0, 0 })
+                c:Fire("PLAYER_MONEY")
+            end })
+        end
     end
 
     -- Bags for bank alts: o.bags = { [bag] = { [slot] = {id, count} } }
@@ -190,6 +233,30 @@ function Harness.Client:BuildEnv()
         end,
     }
     env.GetMoney = function() return o.money or 0 end
+    env.CanEditOfficerNote = function() return o.officer ~= false end
+    env.hooksecurefunc = function(name, fn)
+        local orig = env[name]
+        env[name] = function(...)
+            local r = { orig(...) }
+            fn(...)
+            return unpack(r)
+        end
+    end
+    c.said, c.mail = {}, {}
+    env.SendChatMessage = function(msg, channel) table.insert(c.said, { msg = msg, channel = channel }) end
+    env.ClearSendMail = function() c.mailMoney = 0 end
+    env.SetSendMailMoney = function(amount) c.mailMoney = amount return true end
+    env.SendMail = function(to, subject, body)
+        local cost = (c.mailMoney or 0) + 30
+        table.insert(c.mail, { to = to, subject = subject, body = body, money = c.mailMoney })
+        local fail = (o.money or 0) < cost or o.mailFails
+        table.insert(c.timers, { at = c.clock + 0.5, fn = function()
+            if fail then c:Fire("MAIL_FAILED") return end
+            o.money = o.money - cost
+            c:Fire("PLAYER_MONEY")
+            c:Fire("MAIL_SEND_SUCCESS")
+        end })
+    end
     env.FauxScrollFrame_Update = function() end
     env.FauxScrollFrame_GetOffset = function() return 0 end
     env.FauxScrollFrame_OnVerticalScroll = function(_, _, _, fn) fn() end

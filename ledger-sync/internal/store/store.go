@@ -189,6 +189,7 @@ func (s *Store) loadLocked(e GuildEntry) (*guild.Guild, error) {
 			return nil, fmt.Errorf("guild-%s.json: %w", e.ID, err)
 		}
 		g.Name = e.Name
+		g.Lottery.RestoreRules()
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}

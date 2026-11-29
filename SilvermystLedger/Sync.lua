@@ -232,6 +232,13 @@ end
 -- Incoming
 ---------------------------------------------------------------------------
 
+-- Other modules (the lottery) handle their own message tags.
+local listeners = {}
+function Sync:Listen(tag, fn)
+    listeners[tag] = listeners[tag] or {}
+    table.insert(listeners[tag], fn)
+end
+
 local incoming = {}   -- partial bank transfers, keyed by sender .. key .. time
 local requested = {}  -- key .. time -> true once we've asked someone for it
 
@@ -332,6 +339,10 @@ function Sync:OnMessage(prefix, msg, channel, sender)
     if not ns:Guild() then return end
     local fields = Util.Split(msg, F)
     local tag = table.remove(fields, 1)
+
+    if listeners[tag] and (channel == "GUILD" or IsGuildmate(sender)) then
+        for _, fn in ipairs(listeners[tag]) do fn(sender, fields, channel) end
+    end
 
     if tag == "M" and channel == "GUILD" then
         HandleMember(sender, fields)

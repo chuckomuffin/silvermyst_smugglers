@@ -55,6 +55,11 @@ func writeOld(t *testing.T, path string, b []byte) {
 }
 
 func startServer(t *testing.T) (*httptest.Server, string) {
+	srv, token, _ := startServerStore(t)
+	return srv, token
+}
+
+func startServerStore(t *testing.T) (*httptest.Server, string, *store.Store) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +70,7 @@ func startServer(t *testing.T) (*httptest.Server, string) {
 	}
 	srv := httptest.NewServer(api.New(st, false))
 	t.Cleanup(srv.Close)
-	return srv, token
+	return srv, token, st
 }
 
 func newClient(t *testing.T, server, token, wow string) *client {
@@ -189,10 +194,27 @@ func TestNoAddonFolder(t *testing.T) {
 // The golden ServerData.lua is what the addon's Lua tests load, so the Go
 // writer and the addon reader are checked against the same file.
 func TestGoldenServerData(t *testing.T) {
-	srv, token := startServer(t)
+	srv, token, st := startServerStore(t)
+	rules := guild.DefaultRules()
+	if err := rules.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	lottery := func(at time.Time) {
+		e := st.Guilds()[0]
+		if err := st.Update(e, func(g *guild.Guild) (bool, error) { return g.RunLottery(rules, at), nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pick := guild.Pick
+	guild.Pick = func(n int) int { return 0 }
+	defer func() { guild.Pick = pick }()
+	// The lottery started on Monday 14 Sep 2026. The fixture's deposits were
+	// seen on Monday 21 Sep; the server draws both weeks on Monday 28 Sep.
+	lottery(time.Unix(1789400000, 0))
 	wow, _, _ := fakeWoW(t)
 	c := newClient(t, srv.URL, token, wow)
 	c.uploadChanged()
+	lottery(time.Unix(1790600000, 0))
 	c.etag = ""
 	if _, err := c.fetch(); err != nil {
 		t.Fatal(err)
@@ -224,5 +246,30 @@ func TestGoldenServerData(t *testing.T) {
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("lua5.1 could not load the file: %v\n%s", err, b)
 		}
+	}
+}
+
+// The Banker's paid mark and banker setting travel from SavedVariables to the
+// server; the Banker's local payout progress does not.
+func TestBuildUploadLottery(t *testing.T) {
+	src := []byte(`SilvermystLedgerDB = { ["guilds"] = { ["Silvermyst Smugglers"] = {
+		["members"] = {},
+		["lottery"] = {
+			["deposits"] = {},
+			["banker"] = { ["name"] = "Orsten Vahlamed", ["time"] = 1790000045 },
+			["paid"] = { ["2026-09-27"] = { ["winner"] = "Brother Bonky", ["amount"] = 50000, ["by"] = "Orsten Vahlamed", ["time"] = 1790700000 } },
+			["payout"] = { ["2026-09-27"] = { ["withdrawn"] = 1790690000 } },
+		},
+		["lotteryServer"] = { ["draws"] = {} },
+	} } }`)
+	up, err := BuildUpload(src, "Silvermyst Smugglers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.Lottery == nil || up.Lottery.Banker.Name != "Orsten Vahlamed" || up.Lottery.Paid["2026-09-27"].Amount != 50000 {
+		t.Fatalf("lottery upload: %+v", up.Lottery)
+	}
+	if err := up.Validate(); err != nil {
+		t.Error(err)
 	}
 }
