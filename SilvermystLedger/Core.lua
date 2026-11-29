@@ -3,7 +3,7 @@
 local ADDON, ns = ...
 local Util = ns.Util
 
-ns.VERSION = "0.1.1"
+ns.VERSION = "0.2.0"
 ns.DB_VERSION = 1
 
 local frame = CreateFrame("Frame")
@@ -203,6 +203,8 @@ local function Help()
     print("  /sml who <name> - print what is recorded for a member")
     print("  /sml sync - ask online members for their data and share yours")
     print("  /sml bankalt - mark this character as a guild bank alt (toggle)")
+    print("  /sml lottery - this week's lottery and past winners")
+    print("  /sml banker [name|clear] - officers: choose the Guild Banker who pays lottery winners")
     print("  /sml export - copyable CSV of the roster")
     print("  /sml exportbank - copyable CSV of the guild bank")
     print("  /sml prune - forget members who have left the guild")
@@ -258,6 +260,11 @@ SlashCmdList.SILVERMYSTLEDGER = function(input)
         ns.Self:Update()
         ns.Sync:Hello(true)
         Util.Print("Sync requested from online guild members.")
+    elseif cmd == "lottery" then
+        ns.Lottery:PrintStatus()
+        ns.UI:Show("lottery")
+    elseif cmd == "banker" then
+        ns.Lottery:SetBanker(rest)
     elseif cmd == "bankalt" then
         ns.Bank:ToggleBankAlt()
     elseif cmd == "export" then

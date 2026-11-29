@@ -1,8 +1,8 @@
 ## Interface: 16001, 11509
 ## Title: Silvermyst Ledger
-## Notes: Guild roster (spec, professions, level, class, race) and guild bank records for Silvermyst Smugglers.
+## Notes: Guild roster (spec, professions, level, class, race) and guild bank records and the weekly guild bank lottery for Silvermyst Smugglers.
 ## Author: Silvermyst Smugglers
-## Version: 0.1.1
+## Version: 0.2.0
 ## SavedVariables: SilvermystLedgerDB
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 
@@ -14,4 +14,5 @@ Sync.lua
 Bank.lua
 ServerData.lua
 ServerImport.lua
+Lottery.lua
 UI.lua

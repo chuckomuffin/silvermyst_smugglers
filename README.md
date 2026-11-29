@@ -19,10 +19,12 @@ Everything is saved per character in `WTF/.../SavedVariables/SilvermystLedger.lu
 | --- | --- |
 | `/sml` (or `/ledger`) | Open or close the ledger window |
 | `/sml roster`, `/sml bank` | Open on the roster or guild bank tab |
+| `/sml lottery` | This week's lottery entries and prize, and past winners |
+| `/sml banker [name\|clear]` | Officers: choose the Guild Banker who pays lottery winners (no name: this character) |
 | `/sml who <name>` | Print one member's record in chat |
 | `/sml sync` | Ask online members for their data and share yours |
 | `/sml bankalt` | Mark the current character as a guild bank alt (toggle) |
-| `/sml export`, `/sml exportbank` | Copyable CSV of the roster or the bank |
+| `/sml export`, `/sml exportbank` | Copyable CSV of the roster or the bank (the Export button on the lottery tab exports past draws) |
 | `/sml prune` | Forget members who have left the guild |
 | `/sml debug` | Print what the game reports for your name and talents (useful for bug reports) |
 
@@ -37,6 +39,16 @@ The window has a search box (matches names, class, race, spec and professions, o
 - **Bank alts**: if your guild keeps stock on bank characters instead, log in on that character and type `/sml bankalt`. Its bags are recorded whenever they change and its bank whenever it visits a banker. These snapshots are shared the same way.
 
 The more officers and members run the addon, the more complete and current everyone's copy is.
+
+## Weekly lottery
+
+Every week, one character who deposited gold into the guild bank wins a share of everything deposited that week (5% by default).
+
+- **Entries**: the first time a character deposits gold in a week, they're in the drawing. One entry per character, however much or often they deposit.
+- **The week** closes **Sunday at 9 PM Pacific** by default. The guild server draws an hour later, so the last uploads still count. Percent, day, time, time zone, the delay and whether last week's winner can win again are server settings (see [`ledger-sync/README.md`](ledger-sync/README.md#weekly-lottery)). Repeat winners are allowed by default.
+- **Counting deposits**: whenever someone with the addon opens the guild bank, it reads the bank's money log. Each member's addon also notes its own deposits as they happen. Both reach the server through the uploader. A deposit only counts if it reaches the server before the draw, so the more members run the uploader, the better.
+- **Paying out**: an officer picks one character as the Guild Banker with `/sml banker`. When the Banker is logged in and a prize is unpaid, a window opens with **Withdraw Winnings** (works only at the guild bank) and **Mail Winnings** (works only at a mailbox, with the winner and amount filled in). It can't be closed until both are done. Then the prize is marked paid, shared with the guild and server, and announced in guild chat. Each step needs a click because WoW doesn't let addons move gold or send mail on their own. The Banker needs 30 copper of their own for postage.
+- The lottery needs the guild server: the draw happens there, not in game. The **Lottery** tab in `/sml` shows this week's entries and the last winner.
 
 ## Guild server (optional)
 

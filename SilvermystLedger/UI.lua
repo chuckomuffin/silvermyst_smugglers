@@ -1,4 +1,4 @@
--- Silvermyst Ledger: the ledger window (roster and guild bank tabs) and the
+-- Silvermyst Ledger: the ledger window (roster, guild bank and lottery tabs) and the
 -- CSV export window.
 
 local ADDON, ns = ...
@@ -23,6 +23,13 @@ local BANK_COLS = {
     { key = "item", title = "Item", width = 300 },
     { key = "count", title = "Count", width = 60 },
     { key = "where", title = "Where", width = 352 },
+}
+
+local LOTTERY_COLS = {
+    { key = "name", title = "Entered this week", width = 240 },
+    { key = "first", title = "First deposit", width = 140 },
+    { key = "seen", title = "Deposits seen here", width = 150 },
+    { key = "state", title = "", width = 182 },
 }
 
 local function ClassColor(classFile)
@@ -88,6 +95,7 @@ function UI:Build()
     end
     f.rosterBtn = TabButton("Roster", "roster", 12)
     f.bankBtn = TabButton("Guild Bank", "bank", 126)
+    f.lotteryBtn = TabButton("Lottery", "lottery", 240)
 
     local syncBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     syncBtn:SetSize(80, 22)
@@ -101,12 +109,13 @@ function UI:Build()
     exportBtn:SetText("Export")
     exportBtn:SetScript("OnClick", function()
         if UI.tab == "bank" then UI:ShowExport(ns.Bank:ExportCSV())
+        elseif UI.tab == "lottery" then UI:ShowExport(ns.Lottery:ExportCSV())
         else UI:ShowExport(ns.Roster:ExportCSV()) end
     end)
 
     local search = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
     search:SetSize(180, 20)
-    search:SetPoint("LEFT", f.bankBtn, "RIGHT", 16, 0)
+    search:SetPoint("LEFT", f.lotteryBtn, "RIGHT", 16, 0)
     search:SetAutoFocus(false)
     search:SetScript("OnTextChanged", function() UI:Refresh() end)
     search:SetScript("OnEscapePressed", search.ClearFocus)
@@ -183,12 +192,15 @@ function UI:Refresh()
     self.tab = self.tab or "roster"
     f.rosterBtn:SetEnabled(self.tab ~= "roster")
     f.bankBtn:SetEnabled(self.tab ~= "bank")
+    f.lotteryBtn:SetEnabled(self.tab ~= "lottery")
     if not IsInGuild() then
         for _, row in ipairs(f.rows) do row:Hide() end
         f.status:SetText("You are not in a guild.")
         return
     end
-    if self.tab == "bank" then self:RefreshBank() else self:RefreshRoster() end
+    if self.tab == "bank" then self:RefreshBank()
+    elseif self.tab == "lottery" then self:RefreshLottery()
+    else self:RefreshRoster() end
 end
 
 local function Fill(f, data, fillRow)
@@ -257,11 +269,36 @@ function UI:RefreshBank()
     end
 end
 
+function UI:RefreshLottery()
+    local f = self.frame
+    self:SetHeader(LOTTERY_COLS)
+    local filter = string.lower(f.search:GetText() or "")
+    local rows = {}
+    for _, r in ipairs(ns.Lottery:CurrentEntries()) do
+        if filter == "" or string.find(string.lower(r.name), filter, 1, true) then rows[#rows + 1] = r end
+    end
+    Fill(f, rows, function(row, r)
+        local c = row.cells
+        local m = ns:Member(r.name, false)
+        c[1]:SetText("|c" .. ClassColor(m and m.classFile) .. Util.ShortName(r.name) .. "|r")
+        c[2]:SetText(r.first and date("%a %I:%M %p", r.first) or "|cff808080-|r")
+        c[3]:SetText(r.total and Util.FormatGold(r.total) or "|cff808080-|r")
+        c[4]:SetText(r.pending and "|cffffd100not on the server yet|r" or "")
+    end)
+    f.status:SetText(ns.Lottery:StatusText())
+end
+
 function UI:RowTooltip(row)
     local d = row.data
     if not d then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    if self.tab == "bank" then
+    if self.tab == "lottery" then
+        GameTooltip:SetText(Util.ShortName(d.name), 1, 1, 1)
+        GameTooltip:AddLine("One entry in this week's drawing.", 0.8, 0.8, 0.8)
+        if d.pending then
+            GameTooltip:AddLine("Seen in the guild bank log here, but not on the server yet. It counts once someone's uploader sends it.", 1, 0.82, 0, true)
+        end
+    elseif self.tab == "bank" then
         if d.link then GameTooltip:SetHyperlink(d.link)
         elseif GameTooltip.SetItemByID then GameTooltip:SetItemByID(d.id)
         else GameTooltip:SetText(d.name) end

@@ -17,6 +17,14 @@ services:
       # Set to "1" only when a reverse proxy sits in front, so logs and the
       # failed-login limit see the real client address.
       LEDGER_TRUST_PROXY: "0"
+      # Weekly guild bank lottery (see README.md). These are the defaults.
+      LEDGER_LOTTERY: "1"
+      LEDGER_LOTTERY_PERCENT: "5"
+      LEDGER_LOTTERY_DAY: "Sunday"
+      LEDGER_LOTTERY_TIME: "21:00"
+      LEDGER_LOTTERY_TZ: "America/Los_Angeles"
+      LEDGER_LOTTERY_SETTLE_MINUTES: "60"
+      LEDGER_LOTTERY_REPEAT_WINNERS: "1"
     volumes:
       # A named volume, so the container's non-root user owns it. Back it up
       # with: docker compose cp ledger:/data ./ledger-backup

@@ -423,6 +423,23 @@ func BuildUpload(src []byte, guildName string) (*guild.Upload, error) {
 			up.Banks[k] = b
 		}
 	}
+	// The lottery table holds deposits this member saw, the Guild Banker
+	// setting and prizes the Banker paid. Fields the server doesn't take
+	// (such as the Banker's payout progress) are dropped by the decode.
+	if lot, ok := g["lottery"].(map[string]any); ok {
+		if dep, ok := lot["deposits"].(map[string]any); ok && len(dep) == 0 {
+			delete(lot, "deposits") // an empty Lua table reads as a keyed one
+		}
+		b, err := json.Marshal(lot)
+		if err != nil {
+			return nil, err
+		}
+		var lu guild.LotteryUpload
+		if err := json.Unmarshal(b, &lu); err != nil {
+			return nil, fmt.Errorf("lottery data: %w", err)
+		}
+		up.Lottery = &lu
+	}
 	return up, nil
 }
 
@@ -480,6 +497,17 @@ func WriteServerData(path string, pub *guild.Public, now time.Time) error {
 	data := map[string]any{
 		"guild": pub.Name, "version": float64(pub.Version), "updated": float64(pub.Updated),
 		"fetched": float64(now.Unix()), "members": members, "banks": banks,
+	}
+	if pub.Lottery != nil {
+		b, err := json.Marshal(pub.Lottery)
+		if err != nil {
+			return err
+		}
+		var lot map[string]any
+		if err := json.Unmarshal(b, &lot); err != nil {
+			return err
+		}
+		data["lottery"] = lot
 	}
 	src := "-- Written by the Silvermyst Ledger uploader. Do not edit; it is replaced\n" +
 		"-- whenever guild data changes on the server.\n" + luadata.Write(serverVar, data)

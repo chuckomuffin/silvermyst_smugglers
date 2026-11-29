@@ -121,6 +121,20 @@ function Util.FormatMoney(copper)
     return string.format("%dg %ds %dc", g, s, c)
 end
 
+-- Shorter money text for chat and labels: "12g 5s", "40s", "0g".
+function Util.FormatGold(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. "g" end
+    if s > 0 then parts[#parts + 1] = s .. "s" end
+    if c > 0 then parts[#parts + 1] = c .. "c" end
+    if #parts == 0 then return "0g" end
+    return table.concat(parts, " ")
+end
+
 -- Container API: C_Container on modern clients, globals on older ones.
 function Util.ContainerNumSlots(bag)
     if C_Container and C_Container.GetContainerNumSlots then
