@@ -6,7 +6,7 @@
 local Harness = {}
 
 local ADDON_DIR = "SilvermystLedger/"
-local FILES = { "Util.lua", "Core.lua", "Self.lua", "Roster.lua", "Sync.lua", "Bank.lua", "ServerImport.lua", "Lottery.lua", "UI.lua" }
+local FILES = { "Util.lua", "Core.lua", "Self.lua", "Roster.lua", "Sync.lua", "Bank.lua", "Lottery.lua", "UI.lua" }
 
 -- Frames accept any method call; only scripts, events and shown state matter.
 local function NewFrame(client)
@@ -64,6 +64,28 @@ function Harness.Network:Deliver(from, prefix, msg, channel, target)
             c:Fire("CHAT_MSG_ADDON", prefix, msg, channel, from.fullName)
         end
     end
+end
+
+-- A client logs off: it stops sending and receiving.
+function Harness.Network:Remove(client)
+    for i, c in ipairs(self.clients) do
+        if c == client then table.remove(self.clients, i) return end
+    end
+end
+
+-- Jump every client's clock forward without running the time in between
+-- (timers that came due fire on the next tick).
+function Harness.Network:Jump(seconds)
+    for _, c in ipairs(self.clients) do c.clock = c.clock + seconds end
+end
+
+-- Messages sent so far whose text starts with `tag` followed by "^".
+function Harness.Network:Count(tag)
+    local n = 0
+    for _, e in ipairs(self.log) do
+        if string.sub(e.msg, 1, #tag + 1) == tag .. "^" then n = n + 1 end
+    end
+    return n
 end
 
 -- Advance every client's clock by dt seconds, in small steps.

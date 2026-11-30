@@ -19,10 +19,12 @@ Everything is saved per character in `WTF/.../SavedVariables/SilvermystLedger.lu
 | --- | --- |
 | `/sml` (or `/ledger`) | Open or close the ledger window |
 | `/sml roster`, `/sml bank` | Open on the roster or guild bank tab |
-| `/sml lottery` | This week's lottery entries and prize, and past winners |
-| `/sml banker [name\|clear]` | Officers: choose the Guild Banker who pays lottery winners (no name: this character) |
+| `/sml lottery` | This week's lottery entries and prize, the rules, and past winners |
+| `/sml lottery <setting> <value>` | Officers: change the lottery rules (see [Weekly lottery](#weekly-lottery)) |
+| `/sml banker [name\|clear]` | Officers: choose the Guild Banker who draws and pays the lottery (no name: this character) |
+| `/sml draw` | Banker or officers: draw any lottery week that is due right now |
 | `/sml who <name>` | Print one member's record in chat |
-| `/sml sync` | Ask online members for their data and share yours |
+| `/sml sync` | Sync with online members now (it also happens on its own) |
 | `/sml bankalt` | Mark the current character as a guild bank alt (toggle) |
 | `/sml export`, `/sml exportbank` | Copyable CSV of the roster or the bank (the Export button on the lottery tab exports past draws) |
 | `/sml prune` | Forget members who have left the guild |
@@ -34,25 +36,44 @@ The window has a search box (matches names, class, race, spec and professions, o
 
 - **Level, class, rank, online state** come from the guild roster for everyone, with no addon needed on their side.
 - **Race** comes from the roster when the game has the member cached, from seeing them (target, mouseover, group), or from their addon.
-- **Spec and professions** cannot be read for other players through the game API, so **each member needs the addon installed**. It reports its own character to the guild over a hidden addon channel, and everyone else stores it. Members without the addon show "no addon" in the window. A member can only ever report their own character.
-- **Guild bank**: whoever opens the guild bank vault records every tab they can view (tabs they can't view keep what a higher rank last saw). The snapshot is then shared with every online member, and members who log in later get it automatically.
-- **Bank alts**: if your guild keeps stock on bank characters instead, log in on that character and type `/sml bankalt`. Its bags are recorded whenever they change and its bank whenever it visits a banker. These snapshots are shared the same way.
+- **Spec and professions** cannot be read for other players through the game API, so **each member needs the addon installed**. It reports its own character to the guild, and everyone else stores it. Members without the addon show "no addon" in the window.
+- **Guild bank**: whoever opens the guild bank vault records every tab they can view (tabs they can't view keep what a higher rank last saw).
+- **Bank alts**: if your guild keeps stock on bank characters instead, log in on that character and type `/sml bankalt`. Its bags are recorded whenever they change and its bank whenever it visits a banker.
 
-The more officers and members run the addon, the more complete and current everyone's copy is.
+## How syncing works
+
+Everything syncs inside the game, over a hidden addon channel in guild chat. There is no server, app or website, and nothing to install besides the addon.
+
+- Every member keeps a full copy of the guild's data, and **data hops from member to member**. If Aria plays in the morning and Cobb in the evening, anyone online for both carries Aria's data to Cobb. The more members run the addon, the faster and more complete everyone's copy is.
+- **On login**, and every 15 minutes while playing, the addon says hello with a short fingerprint of everything it holds. Online members whose copy differs answer, and the addon swaps just the records that are missing or older on either side with the first one to answer.
+- **Changes go out at once** to whoever is online: a respec, a new bank snapshot, a deposit, a new Guild Banker, a lottery draw or payout.
+- **Conflicts**: every record carries the time it was made, and the newer one wins. A member's own character record always comes from that member's addon: if anyone passes around a copy that claims to be newer, the member's addon replaces it the next time they're online. Records dated in the future are refused, and whispers are only accepted from current guild members.
+- **Limits**: data only moves while at least two members with the addon are online together. Messages go out about one per second to stay under the game's addon message limits, so the first sync of a large guild can take a few minutes in the background. `/sml sync` starts one by hand.
 
 ## Weekly lottery
 
 Every week, one character who deposited gold into the guild bank wins a share of everything deposited that week (5% by default).
 
 - **Entries**: the first time a character deposits gold in a week, they're in the drawing. One entry per character, however much or often they deposit.
-- **The week** closes **Sunday at 9 PM Pacific** by default. The guild server draws an hour later, so the last uploads still count. Percent, day, time, time zone, the delay and whether last week's winner can win again are server settings (see [`ledger-sync/README.md`](ledger-sync/README.md#weekly-lottery)). Repeat winners are allowed by default.
-- **Counting deposits**: whenever someone with the addon opens the guild bank, it reads the bank's money log. Each member's addon also notes its own deposits as they happen. Both reach the server through the uploader. A deposit only counts if it reaches the server before the draw, so the more members run the uploader, the better.
-- **Paying out**: an officer picks one character as the Guild Banker with `/sml banker`. When the Banker is logged in and a prize is unpaid, a window opens with **Withdraw Winnings** (works only at the guild bank) and **Mail Winnings** (works only at a mailbox, with the winner and amount filled in). It can't be closed until both are done. Then the prize is marked paid, shared with the guild and server, and announced in guild chat. Each step needs a click because WoW doesn't let addons move gold or send mail on their own. The Banker needs 30 copper of their own for postage.
-- The lottery needs the guild server: the draw happens there, not in game. The **Lottery** tab in `/sml` shows this week's entries and the last winner.
+- **Counting deposits**: whenever someone with the addon opens the guild bank, it reads the bank's money log. Each member's addon also notes its own deposits as they happen. Deposits then spread through the guild like all other data.
+- **The draw**: the week closes **Sunday at 9 PM Pacific** by default. An hour later the **Guild Banker's addon draws**, or the next time the Banker is online. Each entry has an equal chance. The winner is picked from a fingerprint of the week and its list of entries, so anyone with the same deposits would get the same winner. The result is shared with the guild and printed in chat. A deposit only counts if it has reached the Banker's addon by the draw, so it helps if the Banker logs in after a few other members have been online since the close.
+- **Paying out**: an officer picks one character as the Guild Banker with `/sml banker`. When the Banker is logged in and a prize is unpaid, a window opens with **Withdraw Winnings** (works only at the guild bank) and **Mail Winnings** (works only at a mailbox, with the winner and amount filled in). It can't be closed until both are done. Then the prize is marked paid, shared with the guild and announced in guild chat. Each step needs a click because WoW doesn't let addons move gold or send mail on their own. The Banker needs 30 copper of their own for postage.
+- With no Banker set, nothing is drawn automatically, but an officer can draw with `/sml draw`.
+- The **Lottery** tab in `/sml` shows this week's entries as your addon knows them, and `/sml lottery` prints the rules and the last few winners.
 
-## Guild server (optional)
+Officers change the rules in game, and the change syncs to everyone:
 
-Addons can't reach the internet, so on their own members only learn about each other while online at the same time. The optional guild server in [`ledger-sync/`](ledger-sync/README.md) keeps one shared copy for the whole guild: it runs in a Docker container, and each member runs a small uploader app next to the game that sends their SavedVariables to it and downloads everyone's merged data into `ServerData.lua`, which the addon loads on the next login or `/reload`.
+| Command | Default | What it does |
+| --- | --- | --- |
+| `/sml lottery on` / `off` | on | Turn the lottery on or off |
+| `/sml lottery percent 5` | 5 | Prize, as a percent of all gold deposited that week |
+| `/sml lottery day sunday` | Sunday | The week closes on this day... |
+| `/sml lottery time 21:00` | 21:00 | ...at this time (24-hour)... |
+| `/sml lottery zone pacific` | Pacific | ...in this time zone: Pacific, Mountain, Arizona, Central, Eastern or UTC (US daylight saving is handled) |
+| `/sml lottery delay 60` | 60 | Minutes after the close before the draw, so late deposits can still arrive |
+| `/sml lottery repeat on` / `off` | on | `off`: last week's winner can't win again in a row (unless they're the only entry) |
+
+If two draws for the same week ever meet (say the Banker changed mid-week), a paid draw wins, then the earlier one. Officer-only commands are checked on the officer's own client; other members' addons trust what guild members send, so the setter's name is recorded and shown with the rules.
 
 ## Game version
 
@@ -62,7 +83,7 @@ Not yet confirmed in-game: whether Forever has the guild bank vault (both vault 
 
 ## Tests
 
-The logic runs outside the game in a small fake WoW client (Lua 5.1, the same Lua the game uses). It simulates several guild members exchanging data:
+The logic runs outside the game in a small fake WoW client (Lua 5.1, the same Lua the game uses). It simulates several guild members logging in and out and exchanging data, including data reaching members who were never online together, and a full lottery week:
 
 ```sh
 lua5.1 tests/run.lua

@@ -62,7 +62,7 @@ local function boot(net)
 end
 
 test("all addon files compile under Lua 5.1", function()
-    for _, f in ipairs({ "Util", "Core", "Self", "Roster", "Sync", "Bank", "ServerData", "ServerImport", "Lottery", "UI" }) do
+    for _, f in ipairs({ "Util", "Core", "Self", "Roster", "Sync", "Bank", "Lottery", "UI" }) do
         assert(loadfile("SilvermystLedger/" .. f .. ".lua"))
     end
 end)
@@ -364,70 +364,6 @@ test("/sml debug prints the client's answers", function()
 end)
 
 
--- Guild server: ServerData.lua is written by the uploader (ledger-sync) and
--- loaded by the game with the addon. tests/fixtures/ServerData.lua comes from
--- the uploader's own tests, so both sides are checked against one file.
-local function loadServerData(client)
-    local chunk = assert(loadfile("tests/fixtures/ServerData.lua"))
-    setfenv(chunk, client.env)
-    chunk()
-end
-
-test("server data fills in members whose addon we have never heard from", function()
-    local net = H.Network.new()
-    local a = orsten(net) -- alone online: no in-game sync with Bonky
-    loadServerData(a)
-    boot(net)
-    local members = a:Guild().members
-    eq(count(members), 3, "no duplicates")
-    eq(members["Brother Bonky"].spec.name, "Retribution", "Bonky's spec from the server")
-    eq(members["Brother Bonky"].professions[1].name, "Mining", "Bonky's profession from the server")
-    eq(members["Brother Bonky"].rank, "Member", "own roster scan still wins for rank")
-    eq(members["Lil Glen"].officerNote, "", "officer note comes only from our own roster")
-    local snap = a:Guild().banks["Guild Bank"]
-    eq(snap.tabs[1].items[2589], 27, "bank items")
-    eq(snap.receivedFrom, "server", "bank source")
-    local said = table.concat(a.chat, "\n")
-    assert(string.find(said, "Loaded guild data from the server"), said)
-end)
-
-test("older server data never replaces newer data", function()
-    local net = H.Network.new()
-    local a = orsten(net)
-    loadServerData(a)
-    a.env.SilvermystLedgerDB = { guilds = { [GUILD] = { members = {
-        ["Brother Bonky"] = { name = "Brother Bonky", spec = { name = "Holy", points = "22/5/0" },
-            dataTime = 1799999999, race = "Dwarf" },
-    }, banks = { ["Guild Bank"] = { time = 1799999999, money = 1, tabs = {} } } } } }
-    boot(net)
-    eq(a:Guild().members["Brother Bonky"].spec.name, "Holy", "kept newer spec")
-    eq(a:Guild().banks["Guild Bank"].money, 1, "kept newer bank")
-end)
-
-test("server data for another guild is ignored, and each version merges once", function()
-    local net = H.Network.new()
-    local a = orsten(net, { guild = "Some Other Guild" })
-    loadServerData(a)
-    boot(net)
-    eq(a:Guild().members["Brother Bonky"].spec, nil, "nothing imported")
-    eq(a:Guild().banks, nil, "no bank imported")
-
-    local net2 = H.Network.new()
-    local b = orsten(net2)
-    loadServerData(b)
-    boot(net2)
-    eq(b.ns.ServerImport:Run(), nil, "second run of the same file does nothing")
-end)
-
-test("guild key with a realm still matches the server's guild name", function()
-    local net = H.Network.new()
-    local a = orsten(net)
-    boot(net)
-    local I = a.ns.ServerImport
-    assert(I:Matches({ guild = "Silvermyst Smugglers" }, "Silvermyst Smugglers-Forever"))
-    assert(not I:Matches({ guild = "Silvermyst" }, "Silvermyst Smugglers"))
-end)
-
 -- Weekly lottery.
 local function bankWithLog(log, money)
     return { money = money or 5000000, log = log, tabs = { { name = "Mats", viewable = true, slots = {} } } }
@@ -444,13 +380,12 @@ local function drawFor(client, extra)
     return d
 end
 
-local function serverLottery(client, draws, banker)
-    return {
-        rules = { enabled = true, percent = 5, weekday = "Sunday", time = "21:00", tz = "America/Los_Angeles" },
-        current = { week = "2027-01-24", start = client.clock - 86400, ["end"] = client.clock + 6 * 86400,
-            drawAt = client.clock + 6 * 86400 + 3600, deposited = 0, prize = 0, entries = {} },
-        draws = draws, banker = banker,
-    }
+-- Put draws straight into a client's lottery record, as if drawn earlier.
+local function giveDraws(client, draws)
+    local L = client.ns.Lottery
+    local l = L:State()
+    for _, d in ipairs(draws) do l.draws[d.week] = d end
+    L:CheckPayout()
 end
 
 test("lottery: the guild bank money log is read into deposits, once each", function()
@@ -524,11 +459,11 @@ test("lottery: the Banker's payout window withdraws, mails, marks paid and annou
     boot(net)
     a:Slash("banker")
     net:Advance(3)
-    b.ns.Lottery:Import(serverLottery(b, { drawFor(b) }))
+    giveDraws(b, { drawFor(b) })
     eq(b.ns.Lottery.window, nil, "no window for a member who is not the Banker")
 
     local L = a.ns.Lottery
-    L:Import(serverLottery(a, { drawFor(a) }))
+    giveDraws(a, { drawFor(a) })
     local w = assert(L.window, "window opened")
     assert(w:IsShown(), "shown")
     assert(not w.withdraw:IsEnabled(), "withdraw needs the guild bank")
@@ -563,13 +498,13 @@ test("lottery: the Banker's payout window withdraws, mails, marks paid and annou
     eq(a.mail[1].money, 50000, "with the prize")
     assert(not w:IsShown(), "window closed once both steps are done")
     eq(L.due, nil, "nothing left to pay")
-    local paid = L:State().paid["2027-01-17"]
-    eq(paid.winner, "Lil Glen", "paid mark for the server")
+    local paid = L:State().draws["2027-01-17"]
+    assert(paid.paid and paid.paid > 0, "marked paid")
     eq(#a.said, 1, "announced")
     eq(a.said[1].channel, "GUILD", "in guild chat")
     assert(string.find(a.said[1].msg, "Lil Glen won 5g"), a.said[1].msg)
     net:Advance(1)
-    assert(b.ns.Lottery:IsPaid(b.ns.Lottery:Server().draws[1]), "other members see it paid")
+    assert(b.ns.Lottery:IsPaid(b.ns.Lottery:State().draws["2027-01-17"]), "other members see it paid")
     net:Advance(5)
     assert(not w:IsShown(), "stays closed")
 end)
@@ -580,10 +515,10 @@ test("lottery: payout survives a logout between the two steps, oldest week first
     boot(net)
     a:Slash("banker")
     local L = a.ns.Lottery
-    L:Import(serverLottery(a, {
-        drawFor(a, { week = "2027-01-10", prize = 40000 }),
+    giveDraws(a, {
+        drawFor(a, { week = "2027-01-10", prize = 40000, ["end"] = a.clock - 8 * 86400 }),
         drawFor(a, { week = "2027-01-17", prize = 70000 }),
-    }))
+    })
     eq(L.due.week, "2027-01-10", "oldest unpaid week first")
     a:Fire("GUILDBANKFRAME_OPENED")
     net:Advance(1)
@@ -620,7 +555,7 @@ test("lottery: the lottery tab and /sml lottery show the week", function()
     local net = H.Network.new()
     local a = orsten(net)
     boot(net)
-    a.ns.Lottery:Import(serverLottery(a, { drawFor(a, { paid = a.clock }) }))
+    giveDraws(a, { drawFor(a, { paid = a.clock }) })
     a:Slash("lottery")
     local said = table.concat(a.chat, "\n")
     assert(string.find(said, "Last winner: Lil Glen, 5g %(paid%)"), said)
@@ -629,24 +564,329 @@ test("lottery: the lottery tab and /sml lottery show the week", function()
     assert(string.find(a.ns.Lottery:ExportCSV(), "2027%-01%-17,\"Lil Glen\",50000,1000000,2,yes"), "csv")
 end)
 
-test("lottery: results from the server reach the game, and the Banker is asked to pay", function()
+
+-- In-game sync: data hops between members who are online at different times.
+local function cobb(net, extra)
+    local o = {
+        name = "Cobb", guild = GUILD, race = "Dwarf", raceFile = "Dwarf", class = "Priest",
+        classFile = "PRIEST", level = 60, roster = roster(),
+        talents = { { "Discipline", 21 }, { "Holy", 30 }, { "Shadow", 0 } },
+        skills = { { "Professions", true }, { "Alchemy", false, 300, 300 } },
+    }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    return H.Client.new(net, o)
+end
+
+local function login(net, c)
+    c.clock = net.clients[1] and net.clients[1] ~= c and net.clients[1].clock or c.clock
+    c:Load()
+    c:Fire("GUILD_ROSTER_UPDATE")
+end
+
+test("sync: a member's data reaches someone they were never online with", function()
     local net = H.Network.new()
-    local a, b = orsten(net), bonky(net)
-    loadServerData(a)
-    loadServerData(b)
+    local a, b = aria(net), bram(net)
     boot(net)
-    net:Advance(10)
-    local srv = a.ns.Lottery:Server()
-    eq(#srv.draws, 2, "two weeks drawn")
-    eq(srv.draws[2].winner, "Brother Bonky", "winner")
-    eq(srv.draws[2].prize, 50000, "5% of 100g")
-    eq(a.ns.Lottery:Banker(), "Orsten Vahlamed", "Banker setting from the server")
+    net:Remove(b) -- Bram logs off
+    local c = cobb(net)
+    login(net, c)
+    net:Advance(120)
+    local seen = c:Guild().members["Bram-Forever"]
+    eq(seen.spec and seen.spec.name, "Frost", "Bram's spec reached Cobb through Aria")
+    eq(seen.professions[1].name, "Tailoring", "Bram's profession reached Cobb")
+    eq(a:Guild().members["Cobb-Forever"].spec.name, "Holy", "Cobb's own record reached Aria")
+end)
+
+test("sync: members who already agree send no session traffic", function()
+    local net = H.Network.new()
+    local a, b = aria(net), bram(net)
+    boot(net)
+    net:Advance(60)
+    local before = #net.log
+    a.ns.Sync:Hello(false, true)
+    net:Advance(30)
+    eq(a.ns.Sync:Digest(), b.ns.Sync:Digest(), "same digest")
+    eq(#net.log - before, 1, "just the hello")
+end)
+
+test("sync: the background resync spreads data between members already online", function()
+    local net = H.Network.new()
+    local a, b, c = aria(net), bram(net), cobb(net)
+    boot(net)
+    -- Cobb learns something only Cobb has (as if from someone now offline).
+    local m = c.ns:Member("Dusk-Forever", true)
+    m.spec, m.dataTime = { name = "Combat", points = "0/30/0" }, c.clock - 50
+    net:Advance(1200)
+    eq(a:Guild().members["Dusk-Forever"].spec.name, "Combat", "reached Aria")
+    eq(b:Guild().members["Dusk-Forever"].spec.name, "Combat", "reached Bram")
+end)
+
+test("sync: a late joiner gets a large guild in chunks, every message under 255 bytes", function()
+    local net = H.Network.new()
+    local big = roster()
+    for i = 1, 80 do
+        big[#big + 1] = { name = "Member Number" .. i .. "-Forever", level = 60, class = "Mage", classFile = "MAGE", online = false }
+    end
+    local a = aria(net, { roster = big })
+    boot(net)
+    for i = 1, 80 do
+        local m = a.ns:Member("Member Number" .. i .. "-Forever", false)
+        m.dataTime = a.clock - 1000 - i
+        m.spec = { name = "Frost", points = "0/0/" .. i }
+        m.professions = { { name = "Tailoring", rank = i, max = 300 }, { name = "Enchanting", rank = 300, max = 300 } }
+    end
+    local b = bram(net, { roster = big })
+    login(net, b)
+    net:Advance(400)
+    local n = 0
+    for name, m in pairs(b:Guild().members) do
+        if string.find(name, "^Member Number") and m.spec then n = n + 1 end
+    end
+    eq(n, 80, "all 80 records arrived")
+    eq(b:Guild().members["Member Number17-Forever"].professions[1].rank, 17, "record content")
+    for _, e in ipairs(net.log) do assert(#e.msg <= 255, "message too long: " .. #e.msg) end
+    assert(net:Count("R") >= 80, "one record each")
+    -- Now Aria greets: her key list is long enough to need several messages.
+    local dusk = b.ns:Member("Dusk-Forever", true)
+    dusk.spec, dusk.dataTime = { name = "Combat", points = "" }, b.clock - 10
+    local before = net:Count("S")
+    a.ns.Sync:Hello(false, true)
+    net:Advance(60)
+    assert(net:Count("S") - before >= 2, "key list came in more than one chunk")
+    eq(a:Guild().members["Dusk-Forever"].spec.name, "Combat", "Bram's newer record reached Aria")
+end)
+
+test("sync: a relayed copy of you can't replace your own record", function()
+    local net = H.Network.new()
+    local a, b = aria(net), bram(net)
+    boot(net)
+    -- Aria forges a "newer" copy of Bram's record and broadcasts it.
+    local S = a.ns.Sync
+    local fake = a:Guild().members["Bram-Forever"]
+    fake.spec = { name = "Fire", points = "0/31/0" }
+    fake.dataTime = a.clock + 100
+    S:SendRecord("mBram-Forever", "GUILD")
+    net:Advance(5)
+    eq(b:Guild().members["Bram-Forever"].spec.name, "Frost", "Bram keeps his own spec")
+    net:Advance(70)
+    eq(a:Guild().members["Bram-Forever"].spec.name, "Frost", "and re-sends it, so Aria's copy is fixed")
+    -- Records from the far future are refused outright.
+    fake = a:Guild().members["Cobb-Forever"]
+    fake.spec, fake.dataTime = { name = "Shadow", points = "" }, a.clock + 99999
+    S:SendRecord("mCobb-Forever", "GUILD")
+    net:Advance(5)
+    eq(b:Guild().members["Cobb-Forever"].spec, nil, "future record refused")
+end)
+
+test("sync: whispers from outside the guild are ignored", function()
+    local net = H.Network.new()
+    local a = aria(net)
+    local x = H.Client.new(net, { name = "Stranger", guild = "Other Guild", race = "Orc", raceFile = "Orc",
+        class = "Warrior", classFile = "WARRIOR", level = 60, roster = {}, skills = {} })
+    boot(net)
+    x.env.C_ChatInfo.SendAddonMessage("SMLedger", "R^mAria-Forever^zzzz^1^1^Orc^Orc^WARRIOR^60^Fake^^^^^^0", "WHISPER", "Aria-Forever")
+    x.env.C_ChatInfo.SendAddonMessage("SMLedger", "R^d^1^1^1^Stranger:2bi:" .. a.ns.Sync.B36(a.clock) .. ":" .. a.ns.Sync.B36(a.clock), "WHISPER", "Aria-Forever")
+    eq(a:Guild().members["Aria-Forever"].spec.name, "Arms", "unchanged")
+    eq(#a.ns.Lottery:State().deposits, 0, "no deposit from a stranger")
+end)
+
+test("sync: encoding helpers", function()
+    local net = H.Network.new()
+    local a = aria(net)
+    boot(net)
+    local S = a.ns.Sync
+    for _, n in ipairs({ 0, 1, 35, 36, 1800000000, 4799999999 }) do eq(S.N36(S.B36(n)), n, "base 36 " .. n) end
+    local text = string.rep("Brötchen ", 60)
+    local pieces = S.SplitBytes(text, 50)
+    eq(table.concat(pieces), text, "split joins back")
+    for _, p in ipairs(pieces) do
+        assert(#p <= 50, "piece size")
+        local last = string.byte(p, #p)
+        assert(not (last >= 0xC0), "no piece ends inside a character")
+    end
+end)
+
+test("lottery: the week closes Sunday 9 PM Pacific, across daylight saving", function()
+    local net = H.Network.new()
+    local a = aria(net)
+    boot(net)
     local L = a.ns.Lottery
-    assert(L.window and L.window:IsShown(), "the Banker gets the payout window")
-    eq(L.due.week, "2026-09-20", "oldest unpaid week first")
-    assert(not (b.ns.Lottery.window and b.ns.Lottery.window:IsShown()), "nobody else does")
-    local said = table.concat(b.chat, "\n")
-    assert(string.find(said, "Brother Bonky wins 5g"), said)
+    local w = L:WeekAt(1796619600 - 1) -- Sun 6 Dec 2026, 8:59:59 PM PST
+    eq(w.week, "2026-12-06", "week id")
+    eq(w["end"], 1796619600, "closes 9 PM PST (05:00 UTC)")
+    eq(w.drawAt, 1796619600 + 3600, "drawn an hour later")
+    eq(L:WeekAt(1796619600).week, "2026-12-13", "at the close, the next week is open")
+    eq(L:WeekAt(1812340800 - 10)["end"], 1812340800, "summer: 9 PM PDT (04:00 UTC)")
+    eq(L:WeekAt(1805083200 - 10)["end"], 1805083200, "the day daylight saving starts")
+    eq(L:WeekAt(1825650000 - 10)["end"], 1825650000, "the day it ends")
+    eq(L:WeekAt(1812340800 - 10).start, 1812340800 - 7 * 86400, "a week long")
+end)
+
+local function lotteryGuild(net, logEntries)
+    local o = orsten(net, { money = 100, guildBank = bankWithLog(logEntries or {}, 9000000) })
+    local b = bonky(net, { officer = false })
+    return o, b
+end
+
+test("lottery: deposits spread to members who weren't online for them", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net, {
+        { "deposit", "Brother Bonky", 1000000, 0, 0, 0, 2 },
+        { "deposit", "Lil Glen", 50000, 0, 0, 0, 1 },
+    })
+    boot(net)
+    o:Fire("GUILDBANKFRAME_OPENED")
+    net:Advance(5)
+    eq(#b.ns.Lottery:State().deposits, 2, "broadcast to Bonky while online")
+    net:Remove(o)
+    local g = H.Client.new(net, { name = "Lil Glen", realm = "", guild = GUILD, race = "Gnome", raceFile = "Gnome",
+        class = "Rogue", classFile = "ROGUE", level = 17, roster = foreverRoster(), skills = {} })
+    login(net, g)
+    net:Advance(120)
+    eq(#g.ns.Lottery:State().deposits, 2, "Glen got them from Bonky")
+    eq(#g.ns.Lottery:CurrentEntries(), 2, "two entries this week")
+end)
+
+test("lottery: the Banker's addon draws after the week closes, and everyone gets the result", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net)
+    boot(net)
+    o:Slash("banker")
+    net:Advance(3)
+    -- Deposits during the week that closes Sun 17 Jan 2027, 9 PM Pacific.
+    local t = o.clock
+    o.ns.Lottery:MergeSightings({
+        { name = "Brother Bonky", amount = 1000000, lo = t - 3600, hi = t },
+        { name = "Lil Glen", amount = 200000, lo = t, hi = t },
+        { name = "Brother Bonky", amount = 300000, lo = t + 10, hi = t + 10 },
+    })
+    o.ns.Sync:Broadcast("d")
+    net:Advance(5)
+    net:Jump(1800248400 + 3600 + 30 - t) -- past the close and the hour's delay
+    net:Advance(120)
+    local d = o.ns.Lottery:State().draws["2027-01-17"]
+    assert(d, "Orsten (the Banker) drew")
+    eq(d.deposited, 1500000, "deposited")
+    eq(d.prize, 75000, "5% prize")
+    eq(#d.entries, 2, "one entry per character")
+    eq(d.entries[1], "Brother Bonky", "first depositor first")
+    eq(d.winner, o.ns.Lottery.Pick("2027-01-17", d.entries), "winner from the hash")
+    local seen = b.ns.Lottery:State().draws["2027-01-17"]
+    assert(seen, "Bonky has the result")
+    eq(seen.winner, d.winner, "same winner")
+    eq(b.ns.Lottery:State().draws["2027-01-24"], nil, "the open week isn't drawn")
+    assert(o.ns.Lottery.window and o.ns.Lottery.window:IsShown(), "Banker asked to pay")
+    assert(not (b.ns.Lottery.window and b.ns.Lottery.window:IsShown()), "nobody else is")
+    assert(string.find(table.concat(b.chat, "\n"), "wins 7g 50s"), table.concat(b.chat, "\n"))
+end)
+
+test("lottery: only the Banker draws on its own; an officer can draw by hand", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net)
+    boot(net)
+    b.ns.Lottery:MergeSightings({ { name = "Lil Glen", amount = 200000, lo = b.clock, hi = b.clock } })
+    net:Jump(1800248400 + 7200 - o.clock)
+    b:Slash("draw")
+    assert(string.find(table.concat(b.chat, "\n"), "Only the Guild Banker or an officer"), "member refused")
+    eq(b.ns.Lottery:State().draws["2027-01-17"], nil, "no draw by a member")
+    b.ns.Sync:Broadcast("d")
+    net:Advance(5)
+    o:Slash("draw")
+    net:Advance(5)
+    eq(b.ns.Lottery:State().draws["2027-01-17"].winner, "Lil Glen", "officer drew, result synced")
+end)
+
+test("lottery: when two draws for one week meet, a paid one wins, then the earlier one", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net)
+    boot(net)
+    local week = "2027-01-10"
+    local base = { week = week, start = 1799643600 - 7 * 86400, ["end"] = 1799643600, deposited = 100000,
+        percent = 5, prize = 5000, entries = { "Lil Glen", "Brother Bonky" } }
+    local function draw(extra)
+        local d = {}
+        for k, v in pairs(base) do d[k] = v end
+        for k, v in pairs(extra) do d[k] = v end
+        return d
+    end
+    o.ns.Lottery:State().draws[week] = draw({ winner = "Lil Glen", drawn = o.clock - 500 })
+    b.ns.Lottery:State().draws[week] = draw({ winner = "Brother Bonky", drawn = o.clock - 100 })
+    o.ns.Sync:Broadcast("w" .. week)
+    b.ns.Sync:Broadcast("w" .. week)
+    net:Advance(5)
+    eq(b.ns.Lottery:State().draws[week].winner, "Lil Glen", "earlier draw wins on Bonky")
+    eq(o.ns.Lottery:State().draws[week].winner, "Lil Glen", "and Orsten keeps it")
+    b.ns.Lottery:State().draws[week] = draw({ winner = "Brother Bonky", drawn = o.clock - 100, paid = o.clock - 50 })
+    b.ns.Sync:Broadcast("w" .. week)
+    net:Advance(5)
+    eq(o.ns.Lottery:State().draws[week].winner, "Brother Bonky", "a paid draw beats an unpaid one")
+end)
+
+test("lottery: officers change the rules in game, and they sync", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net)
+    boot(net)
+    b:Slash("lottery percent 50")
+    eq(b.ns.Lottery:Rules().percent, 5, "member refused")
+    o:Slash("lottery percent 10")
+    o:Slash("lottery day saturday")
+    o:Slash("lottery time 18:30")
+    o:Slash("lottery zone eastern")
+    o:Slash("lottery repeat off")
+    o:Slash("lottery zone mars")
+    net:Advance(10)
+    local r = b.ns.Lottery:Rules()
+    eq(r.percent, 10, "percent")
+    eq(r.day, 7, "Saturday")
+    eq(r.at, "18:30", "time")
+    eq(r.zone, "Eastern", "zone")
+    eq(r.repeatWinners, false, "no repeat winners")
+    local w = b.ns.Lottery:WeekAt(b.clock)
+    eq(w.week, "2027-01-16", "the week now closes on Saturday")
+    eq(w["end"], 1800142200, "6:30 PM Eastern")
+    -- A member who logs in later gets the rules through sync.
+    net:Remove(o)
+    local g = H.Client.new(net, { name = "Lil Glen", realm = "", guild = GUILD, race = "Gnome", raceFile = "Gnome",
+        class = "Rogue", classFile = "ROGUE", level = 17, roster = foreverRoster(), skills = {} })
+    login(net, g)
+    net:Advance(120)
+    eq(g.ns.Lottery:Rules().percent, 10, "late member has the rules")
+    eq(g.ns.Lottery:Banker(), nil, "no banker was set")
+    o:Slash("lottery off")
+    eq(o.ns.Lottery:Rules().enabled, false, "turned off")
+end)
+
+test("lottery: the Banker setting reaches members who log in later", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net)
+    boot(net)
+    o:Slash("banker")
+    net:Advance(3)
+    net:Remove(o)
+    local g = H.Client.new(net, { name = "Lil Glen", realm = "", guild = GUILD, race = "Gnome", raceFile = "Gnome",
+        class = "Rogue", classFile = "ROGUE", level = 17, roster = foreverRoster(), skills = {} })
+    login(net, g)
+    net:Advance(120)
+    eq(g.ns.Lottery:Banker(), "Orsten Vahlamed", "Banker relayed by Bonky")
+end)
+
+test("lottery: a week with many entries syncs in several messages", function()
+    local net = H.Network.new()
+    local o, b = lotteryGuild(net)
+    boot(net)
+    o:Slash("banker")
+    local s = {}
+    for i = 1, 40 do
+        s[#s + 1] = { name = "Depositor Number" .. i, amount = 10000 + i, lo = o.clock + i, hi = o.clock + i }
+    end
+    o.ns.Lottery:MergeSightings(s)
+    net:Jump(1800248400 + 3700 - o.clock)
+    net:Advance(200)
+    local d = b.ns.Lottery:State().draws["2027-01-17"]
+    assert(d, "draw arrived")
+    eq(#d.entries, 40, "all entries")
+    eq(d.winner, o.ns.Lottery:State().draws["2027-01-17"].winner, "same winner")
+    for _, e in ipairs(net.log) do assert(#e.msg <= 255, "message too long: " .. #e.msg) end
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
