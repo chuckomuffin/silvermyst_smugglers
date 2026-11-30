@@ -283,7 +283,7 @@ function UI:RefreshLottery()
         c[1]:SetText("|c" .. ClassColor(m and m.classFile) .. Util.ShortName(r.name) .. "|r")
         c[2]:SetText(r.first and date("%a %I:%M %p", r.first) or "|cff808080-|r")
         c[3]:SetText(r.total and Util.FormatGold(r.total) or "|cff808080-|r")
-        c[4]:SetText(r.pending and "|cffffd100not on the server yet|r" or "")
+        c[4]:SetText("")
     end)
     f.status:SetText(ns.Lottery:StatusText())
 end
@@ -295,9 +295,7 @@ function UI:RowTooltip(row)
     if self.tab == "lottery" then
         GameTooltip:SetText(Util.ShortName(d.name), 1, 1, 1)
         GameTooltip:AddLine("One entry in this week's drawing.", 0.8, 0.8, 0.8)
-        if d.pending then
-            GameTooltip:AddLine("Seen in the guild bank log here, but not on the server yet. It counts once someone's uploader sends it.", 1, 0.82, 0, true)
-        end
+        GameTooltip:AddLine("Deposits known to your addon. Others' addons may know more until you sync with them.", 0.6, 0.6, 0.6, true)
     elseif self.tab == "bank" then
         if d.link then GameTooltip:SetHyperlink(d.link)
         elseif GameTooltip.SetItemByID then GameTooltip:SetItemByID(d.id)
