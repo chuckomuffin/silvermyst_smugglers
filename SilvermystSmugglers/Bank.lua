@@ -1,0 +1,240 @@
+-- Silvermyst Smugglers: the guild bank's gold, and what went in and out.
+--
+-- The game shows its balance and its money log only while someone has the bank
+-- open, so whoever opens it with the addon on records both for everyone.
+--
+-- The log holds the last 25 or so lines and gives each line's age in whole
+-- hours, never a time. So a line is kept as the hour it must have fallen in
+-- (lo to hi), and two people's readings of one line are recognised by who,
+-- what, how much and hours that overlap. Two equal deposits in one hour stay
+-- two: lines read together in one scan are never taken for each other.
+
+local _, ns = ...
+local Util = ns.Util
+
+local Bank = {}
+ns.Bank = Bank
+
+local HOUR, DAY = 3600, 86400
+local KINDS = { deposit = "d", withdraw = "w", repair = "r", withdrawForTab = "t" }
+Bank.KIND_NAMES = { d = "Deposit", w = "Withdrawal", r = "Repairs", t = "Bank tab" }
+
+local open = false
+local lastScan, lastLines
+
+function Bank:Describe()
+    if not GetNumGuildBankMoneyTransactions then return "this client has no guild bank money log" end
+    return lastScan and ("read " .. (Util.Now() - lastScan) .. " s ago, " .. lastLines .. " log lines")
+        or "not opened this session"
+end
+
+---------------------------------------------------------------------------
+-- Telling readings of the same line from different lines
+---------------------------------------------------------------------------
+
+local resolved
+
+local function GroupOf(r) return r.kind .. "|" .. r.name .. "|" .. string.format("%.0f", r.amount) end
+
+-- Every known line once: { kind, name, amount, lo, hi, key }, oldest first.
+-- Worked out from the readings alone, in an order all copies share, so every
+-- member sees the same totals.
+function Bank:Lines()
+    if resolved then return resolved end
+    local readings = {}
+    for key, rec in pairs(ns.Store:All("tx")) do readings[#readings + 1] = { key = key, rec = rec } end
+    table.sort(readings, function(a, b)
+        if a.rec.hi ~= b.rec.hi then return a.rec.hi < b.rec.hi end
+        if a.rec.lo ~= b.rec.lo then return a.rec.lo < b.rec.lo end
+        return a.key < b.key
+    end)
+    local out, groups = {}, {}
+    for _, r in ipairs(readings) do
+        local rec = r.rec
+        local group = GroupOf(rec)
+        local apart = {}
+        for _, key in ipairs(Util.Split(rec.apart or "", ",")) do apart[key] = true end
+        local home
+        for _, line in ipairs(groups[group] or {}) do
+            local fits = math.max(line.lo, rec.lo) < math.min(line.hi, rec.hi)
+                and not line.scans[rec.scan] and not line.apart[r.key]
+            if fits then
+                for _, key in ipairs(line.keys) do
+                    if apart[key] then fits = false end
+                end
+            end
+            if fits then home = line break end
+        end
+        if home then
+            home.lo, home.hi = math.max(home.lo, rec.lo), math.min(home.hi, rec.hi)
+        else
+            home = { kind = rec.kind, name = rec.name, amount = rec.amount, lo = rec.lo, hi = rec.hi,
+                key = r.key, keys = {}, scans = {}, apart = {} }
+            groups[group] = groups[group] or {}
+            table.insert(groups[group], home)
+            out[#out + 1] = home
+        end
+        home.keys[#home.keys + 1] = r.key
+        home.scans[rec.scan] = true
+        for key in pairs(apart) do home.apart[key] = true end
+    end
+    table.sort(out, function(a, b)
+        if a.hi ~= b.hi then return a.hi < b.hi end
+        return a.key < b.key
+    end)
+    resolved = out
+    return out
+end
+
+ns:Listen("tx", function() resolved = nil end)
+
+---------------------------------------------------------------------------
+-- Reading the bank
+---------------------------------------------------------------------------
+
+-- entries: { kind, name, amount, lo, hi } as one scan showed them.
+function Bank:AddScan(entries, scan)
+    local groups = {}
+    for _, e in ipairs(entries) do
+        local g = GroupOf(e)
+        groups[g] = groups[g] or {}
+        table.insert(groups[g], e)
+    end
+    local known = {}
+    for _, line in ipairs(self:Lines()) do
+        local g = GroupOf(line)
+        if groups[g] then
+            known[g] = known[g] or {}
+            table.insert(known[g], line)
+        end
+    end
+    local fresh = {}
+    for g, list in pairs(groups) do
+        table.sort(list, function(a, b) return a.hi < b.hi end)
+        local taken = {}
+        for _, e in ipairs(list) do
+            local match
+            for _, line in ipairs(known[g] or {}) do
+                if not taken[line] and math.max(line.lo, e.lo) < math.min(line.hi, e.hi) then
+                    match = line
+                    break
+                end
+            end
+            if match then taken[match] = true else fresh[#fresh + 1] = e end
+        end
+    end
+    for _, e in ipairs(fresh) do
+        local apart = {}
+        for _, line in ipairs(known[GroupOf(e)] or {}) do
+            if math.max(line.lo, e.lo) < math.min(line.hi, e.hi) then apart[#apart + 1] = line.key end
+        end
+        e.scan, e.apart = scan, table.concat(apart, ",")
+        ns.Store:Put("tx", ns.Store:NewKey(), e)
+    end
+    return #fresh
+end
+
+local function ReadLog()
+    if not open or not ns:Active() then return end
+    local now = Util.Now()
+    local entries = {}
+    for i = 1, Util.Try(GetNumGuildBankMoneyTransactions) or 0 do
+        local kind, name, amount, years, months, days, hours = Util.Try(GetGuildBankMoneyTransaction, i)
+        name = Util.Name(name)
+        amount = tonumber(amount)
+        if KINDS[kind] and name and amount and amount > 0 then
+            local age = ((years or 0) * 365 + (months or 0) * 30 + (days or 0)) * DAY + (hours or 0) * HOUR
+            -- (Months and years are rounded by the game: allow for it.)
+            local slack = ((years or 0) * 6 + (months or 0)) * DAY
+            entries[#entries + 1] = { kind = KINDS[kind], name = name, amount = amount,
+                lo = now - age - HOUR - slack, hi = now - age + slack }
+        end
+    end
+    lastScan, lastLines = now, #entries
+    Bank:AddScan(entries, (Util.Me() or "?") .. " " .. now)
+end
+
+-- One balance is kept per hour (the latest), and only when it changed or the
+-- last one is most of a day old.
+function Bank:AddBalance(money)
+    local now = Util.Now()
+    local series = self:Balances()
+    local last = series[#series]
+    if last and last.money == money and now - last.time < 20 * HOUR then return end
+    ns.Store:Put("bal", "h" .. math.floor(now / HOUR), { money = money, by = Util.Me() })
+end
+
+local function ReadMoney()
+    if not open or not ns:Active() then return end
+    local money = Util.Try(GetGuildBankMoney)
+    if type(money) == "number" then Bank:AddBalance(money) end
+end
+
+local asking = false
+local function Refresh()
+    if asking then return end
+    asking = true
+    ns:After(1, function()
+        asking = false
+        if not open then return end
+        ReadMoney()
+        Util.Try(QueryGuildBankLog, (MAX_GUILDBANK_TABS or 8) + 1)
+    end)
+end
+
+local GUILD_BANKER = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.GuildBanker or 10
+local function Opened() open = true Refresh() end
+local function Closed() open = false end
+ns:On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(kind) if kind == GUILD_BANKER then Opened() end end)
+ns:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(kind) if kind == GUILD_BANKER then Closed() end end)
+ns:On("GUILDBANKFRAME_OPENED", Opened)
+ns:On("GUILDBANKFRAME_CLOSED", Closed)
+ns:On("GUILDBANK_UPDATE_MONEY", function() if open then Refresh() end end)
+ns:On("GUILDBANKLOG_UPDATE", ReadLog)
+
+---------------------------------------------------------------------------
+-- Figures for the window
+---------------------------------------------------------------------------
+
+-- { time, money, by }, oldest first.
+function Bank:Balances()
+    local out = {}
+    for _, rec in pairs(ns.Store:All("bal")) do
+        out[#out + 1] = { time = rec.ver, money = rec.money, by = rec.by }
+    end
+    table.sort(out, function(a, b) return a.time < b.time end)
+    return out
+end
+
+local function NewSum(label) return { label = label, into = 0, out = 0, count = 0 } end
+local function Add(sum, line)
+    if line.kind == "d" then sum.into = sum.into + line.amount else sum.out = sum.out + line.amount end
+    sum.count = sum.count + 1
+end
+
+-- { all, months = newest first, years = newest first, since }; each sum has
+-- into, out, count and label.
+function Bank:Totals()
+    local lines = self:Lines()
+    local t = { all = NewSum("All time"), months = {}, years = {}, month = {}, year = {} }
+    for i = #lines, 1, -1 do
+        local line = lines[i]
+        local month, year = date("%Y-%m", line.hi), date("%Y", line.hi)
+        if not t.month[month] then
+            t.month[month] = NewSum(date("%B %Y", line.hi))
+            table.insert(t.months, t.month[month])
+        end
+        if not t.year[year] then
+            t.year[year] = NewSum(year)
+            table.insert(t.years, t.year[year])
+        end
+        Add(t.all, line)
+        Add(t.month[month], line)
+        Add(t.year[year], line)
+    end
+    local now = Util.Now()
+    t.thisMonth = t.month[date("%Y-%m", now)] or NewSum(date("%B %Y", now))
+    t.thisYear = t.year[date("%Y", now)] or NewSum(date("%Y", now))
+    t.since = lines[1] and lines[1].hi
+    return t
+end

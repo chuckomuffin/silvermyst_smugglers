@@ -1,0 +1,405 @@
+-- A small stand-in for the WoW client, for running the addon outside the game.
+-- Each Client loads the files the TOC lists into its own globals; a Network
+-- carries addon messages between clients under the game's rules (255 bytes,
+-- 10 at once then 1 a second per prefix, refused during a boss fight).
+-- Frames know their anchors, so the window can be laid out and drawn
+-- (tests/render.lua). A method a frame doesn't have is an error here too.
+
+local H = {}
+local DIR = "SilvermystSmugglers/"
+
+---------------------------------------------------------------------------
+-- Frames
+---------------------------------------------------------------------------
+
+local Region = {}
+local function StripCodes(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+local quiet = {} -- (methods whose effect the tests don't look at)
+for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing
+    EnableMouse EnableMouseWheel SetAutoFocus SetTextInsets SetMaxBytes SetSpacing SetShadowColor SetShadowOffset
+    SetMaxLines SetTexCoord SetFrameLevel RegisterForClicks ClearFocus SetEnabled]]):gmatch("%S+") do
+    quiet[name] = true
+    Region[name] = function() end
+end
+
+function Region:SetScript(name, fn) self.scripts[name] = fn end
+function Region:GetScript(name) return self.scripts[name] end
+function Region:HookScript(name, fn)
+    local old = self.scripts[name]
+    self.scripts[name] = function(...) if old then old(...) end fn(...) end
+end
+function Region:Run(name, ...) if self.scripts[name] then return self.scripts[name](self, ...) end end
+function Region:RegisterEvent(ev)
+    if self.client.unknownEvents[ev] then error("Attempt to register unknown event " .. ev) end
+    self.events[ev] = true
+end
+function Region:Show()
+    local was = self.shown
+    self.shown = true
+    if not was then self:Run("OnShow") end
+end
+function Region:Hide()
+    local was = self.shown
+    self.shown = false
+    if was then self:Run("OnHide") end
+end
+function Region:SetShown(on) if on then self:Show() else self:Hide() end end
+function Region:IsShown() return self.shown end
+function Region:IsMouseOver() return self.mouseOver or false end
+function Region:SetText(t) self.text = t end
+function Region:GetText() return self.text or "" end
+function Region:SetFont(_, size) self.fontSize = size end
+function Region:SetTextColor(r, g, b) self.color = { r, g, b } end
+function Region:SetJustifyH(j) self.justify = j end
+function Region:SetWordWrap(on) self.wrap = on end
+function Region:SetSize(w, h) self.w, self.h = w, h end
+function Region:SetWidth(w) self.w = w end
+function Region:SetHeight(h) self.h = h end
+function Region:SetAlpha(a) self.alpha = a end
+function Region:SetColorTexture(r, g, b, a) self.fill = { r, g, b, a or 1 } end
+function Region:SetTexture(t) self.texture = t end
+function Region:SetGradient(_, a, b) self.gradient = { a, b } end
+function Region:SetBackdrop(b) self.backdrop = b end
+function Region:SetBackdropColor(r, g, b, a) self.fill = { r, g, b, a or 1 } end
+function Region:SetBackdropBorderColor(r, g, b) self.border = { r, g, b } end
+function Region:SetThickness(t) self.thickness = t end
+function Region:SetStartPoint(_, rel, x, y) self.from = { rel, x, y } end
+function Region:SetEndPoint(_, rel, x, y) self.to = { rel, x, y } end
+function Region:SetMultiLine() self.multi = true end
+function Region:SetClipsChildren(on) self.clips = on end
+function Region:SetScrollChild(child)
+    self.child = child
+    child.parent = self
+    child:SetPoint("TOPLEFT", self, "TOPLEFT")
+end
+function Region:SetVerticalScroll(v) self.scroll = v end
+function Region:GetVerticalScroll() return self.scroll or 0 end
+function Region:GetVerticalScrollRange() return 0 end
+function Region:GetFrameLevel() return 1 end
+function Region:GetEffectiveScale() return 1 end
+function Region:IsEnabled() return true end
+function Region:HasFocus() return false end
+function Region:SetFocus() self.client.focus = self end
+function Region:Click(button) self:Run("OnClick", button or "LeftButton") end
+function Region:SetOwner() self.lines = {} self.shown = true end
+function Region:AddLine(t) table.insert(self.lines, t) end
+function Region:ClearAllPoints() self.points = {} end
+function Region:SetAllPoints(rel)
+    self.points = {}
+    self:SetPoint("TOPLEFT", rel or self.parent, "TOPLEFT")
+    self:SetPoint("BOTTOMRIGHT", rel or self.parent, "BOTTOMRIGHT")
+end
+function Region:SetPoint(point, a, b, c, d)
+    local rel, relPoint, x, y = self.parent, point, 0, 0
+    if type(a) == "number" then
+        x, y = a, b
+    elseif a then
+        rel = a
+        if type(b) == "number" then x, y = b, c else relPoint, x, y = b or point, c or 0, d or 0 end
+    end
+    for i, p in ipairs(self.points) do if p[1] == point then table.remove(self.points, i) break end end
+    table.insert(self.points, { point, rel, relPoint, x or 0, y or 0 })
+end
+
+local function Along(point, low, high)
+    if point:find(low) then return 0 elseif point:find(high) then return 1 end
+    return 0.5
+end
+
+local function TextSize(r)
+    local size, text = r.fontSize or 12, StripCodes(tostring(r.text or ""))
+    local width = 0
+    for _ in text:gmatch("[^\128-\191]") do width = width + size * 0.52 end
+    return width, size * 1.25
+end
+
+-- left, bottom, right, top; the screen's bottom left is 0, 0.
+function Region:Rect()
+    if self.screen then return 0, 0, self.w, self.h end
+    if #self.points == 0 then return nil end
+    local tw, th
+    if self.kind == "FontString" then tw, th = TextSize(self) end
+    local xs, ys = {}, {}
+    for _, p in ipairs(self.points) do
+        local l, b, r, t = p[2]:Rect()
+        if not l then return nil end
+        local rx, ry = Along(p[3], "LEFT", "RIGHT"), Along(p[3], "BOTTOM", "TOP")
+        local mx, my = Along(p[1], "LEFT", "RIGHT"), Along(p[1], "BOTTOM", "TOP")
+        xs[mx], ys[my] = l + (r - l) * rx + p[4], b + (t - b) * ry + p[5]
+    end
+    local function Span(at, size)
+        if at[0] and at[1] then return at[0], at[1] end
+        size = size or 0
+        if at[0] then return at[0], at[0] + size end
+        if at[1] then return at[1] - size, at[1] end
+        return at[0.5] - size / 2, at[0.5] + size / 2
+    end
+    local l, r = Span(xs, self.w or tw)
+    if self.kind == "FontString" and self.wrap and r > l then
+        th = th * math.max(1, math.ceil((tw or 0) / (r - l)))
+    end
+    local b, t = Span(ys, self.h or th)
+    return l, b, r, t
+end
+function Region:GetWidth() local l, _, r = self:Rect() return l and r - l or self.w or 0 end
+function Region:GetHeight() local _, b, _, t = self:Rect() return b and t - b or self.h or 0 end
+function Region:GetLeft() return (self:Rect()) end
+
+local function New(client, kind, parent, name)
+    local r = setmetatable({ client = client, kind = kind, parent = parent, scripts = {}, events = {}, points = {},
+        children = {}, shown = true }, { __index = function(_, key)
+            local m = Region[key]
+            if m == nil and type(key) == "string" and key:find("^[SGECRI][a-z]+%u") then
+                error("no such frame method: " .. key, 2)
+            end
+            return m
+        end })
+    if parent and parent.children then table.insert(parent.children, r) end
+    if name then client.env[name] = r end
+    if kind ~= "FontString" and kind ~= "Texture" and kind ~= "Line" then table.insert(client.frames, r) end
+    return r
+end
+function Region:CreateTexture(name, layer, _, sub)
+    local t = New(self.client, "Texture", self, name)
+    t.layer, t.sub = layer, sub or 0
+    return t
+end
+function Region:CreateLine(_, layer) local t = New(self.client, "Line", self) t.layer = layer return t end
+function Region:CreateFontString(_, layer) local t = New(self.client, "FontString", self) t.layer = layer return t end
+
+---------------------------------------------------------------------------
+-- Network
+---------------------------------------------------------------------------
+
+local Net = {}
+Net.__index = Net
+function H.Network() return setmetatable({ clients = {}, mail = {}, sent = 0, refused = 0 }, Net) end
+
+function Net:Send(from, prefix, text, channel, target)
+    assert(#prefix <= 16 and #text <= 255, "message too long: " .. #text)
+    assert(not text:find("%z"), "message holds a zero byte")
+    if from.bossFight then self.refused = self.refused + 1 return 11 end
+    if channel ~= "WHISPER" or from.instance then
+        if from.allowance < 1 then self.refused = self.refused + 1 return 3 end
+        from.allowance = from.allowance - 1
+    end
+    self.sent = self.sent + 1
+    local found = false
+    for _, c in ipairs(self.clients) do
+        if c.online and ((channel == "GUILD" and c.guild == from.guild) or (channel == "WHISPER" and c.sendName == target)) then
+            found = true
+            table.insert(self.mail, { to = c, args = { prefix, text, channel, from.sendName } })
+        end
+    end
+    return (channel == "WHISPER" and not found) and 12 or 0
+end
+
+function Net:Advance(seconds, step)
+    step = step or 0.1
+    for _ = 1, math.floor(seconds / step + 0.5) do
+        local mail = self.mail
+        self.mail = {}
+        for _, m in ipairs(mail) do
+            if m.to.online and m.to.prefixes[m.args[1]] then m.to:Fire("CHAT_MSG_ADDON", unpack(m.args)) end
+        end
+        for _, c in ipairs(self.clients) do if c.online then c:Tick(step) end end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Client
+---------------------------------------------------------------------------
+
+local Client = {}
+Client.__index = Client
+H.START = 1798495200
+
+-- opts: first, surname, guild, roster (list of names), officer, db (saved data)
+function H.Client(net, opts)
+    local c = setmetatable({
+        net = net, opts = opts, first = opts.first, surname = opts.surname, name = opts.first .. " " .. opts.surname,
+        sendName = opts.sendName or (opts.first .. "-" .. opts.surname),
+        guild = opts.guild == nil and "Silvermyst Smugglers" or opts.guild or nil,
+        frames = {}, timers = {}, prefixes = {}, chat = {}, unknownEvents = opts.unknownEvents or {},
+        clock = net.clients[1] and net.clients[1].clock or H.START, allowance = 10, group = {}, online = false,
+        bank = opts.bank, pos = { map = 1, x = 0.5, y = 0.5 },
+    }, Client)
+    table.insert(net.clients, c)
+    c:Env()
+    return c
+end
+
+-- Two maps 1000 yards square side by side on continent 0, and that continent.
+local MAPS = { [1] = { 0, 0, 1000, "Elwynn Forest" }, [2] = { 1000, 0, 1000, "Westfall" }, [10] = { 0, 0, 2000, "Azeroth" } }
+local function Vec(x, y) return { x = x, y = y, GetXY = function(v) return v.x, v.y end } end
+
+function Client:Env()
+    local c = self
+    local env = setmetatable({}, { __index = _G })
+    c.env, env._G = env, env
+    env.UIParent = New(c, "Frame", nil)
+    env.UIParent.screen, env.UIParent.w, env.UIParent.h = true, 1280, 760
+    env.CreateFrame = function(kind, name, parent) return New(c, kind, parent, name) end
+    env.Mixin = function(t, ...) for _, m in ipairs({ ... }) do for k, v in pairs(m) do t[k] = v end end return t end
+    env.CreateFromMixins = function(...) return env.Mixin({}, ...) end
+    env.CreateColor = function(...) return { ... } end
+    env.CreateVector2D = Vec
+    env.GameTooltip = New(c, "GameTooltip", env.UIParent)
+    env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) table.insert(c.chat, m) end }
+    env.UISpecialFrames, env.SlashCmdList, env.tinsert = {}, {}, table.insert
+    env.geterrorhandler = function() return function(e) error(e, 0) end end
+    env.time = function() return math.floor(c.clock) end
+    env.GetServerTime = env.time
+    env.GetTime = function() return c.clock - H.START end
+    env.date = os.date
+    env.GetBuildInfo = function() return "1.60.1", "71139", "Dec 9 2026", 16001 end
+    env.GetCursorPosition = function() return c.cursor or 0, 300 end
+    env.SECRET = {}
+    env.issecretvalue = function(v) return v == env.SECRET end
+    env.hooksecurefunc = function(name, fn)
+        local old = env[name]
+        env[name] = function(...) old(...) fn(...) end
+    end
+    env.C_Timer = { After = function(s, fn) table.insert(c.timers, { at = c.clock + s, fn = fn }) end }
+    env.C_ChatInfo = {
+        RegisterAddonMessagePrefix = function(p) c.prefixes[p] = true return 0 end,
+        SendAddonMessage = function(...) return c.net:Send(c, ...) end,
+    }
+    env.IsInGuild = function() return c.guild ~= nil end
+    env.GetGuildInfo = function() return c.guild, "Deckhand", 3 end
+    env.IsGuildLeader = function() return false end
+    env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end }
+    env.GetNumGuildMembers = function() return #c.opts.roster end
+    env.GetGuildRosterInfo = function(i) return c.opts.roster[i] .. "-" end -- (as seen in game: a bare dash)
+    env.GetNumGroupMembers = function() return #c.group > 0 and #c.group + 1 or 0 end
+    env.IsInRaid = function() return false end
+    env.UnitName = function(unit)
+        if unit == "player" then return c.first, c.surname end
+        local who = c.group[tonumber(unit:match("^party(%d)$"))]
+        if who == "secret" then return env.SECRET end
+        if who then return who:match("^(%S+) (.+)$") end
+    end
+    env.UnitAffectingCombat = function() return c.combat or false end
+    env.InCombatLockdown = env.UnitAffectingCombat
+    env.UnitOnTaxi = function() return c.taxi or false end
+    env.IsInInstance = function() return c.instance ~= nil end
+    env.GetInstanceInfo = function()
+        if c.instance then return c.instance.name, c.instance.kind, 1, "Normal", 5, 0, false, c.instance.id end
+        return "Eastern Kingdoms", "none", 0, "", 0, 0, false, 0
+    end
+    env.GetRealZoneText = function() return MAPS[c.pos.map][4] end
+    env.GetQuestID = function() return c.quest and c.quest[1] end
+    env.GetTitleText = function() return c.quest and c.quest[2] end
+    env.C_QuestLog = { GetTitleForQuestID = function() end }
+    env.C_Map = {
+        GetBestMapForUnit = function() return c.pos.map end,
+        GetPlayerMapPosition = function() if not c.instance then return Vec(c.pos.x, c.pos.y) end end,
+        GetMapInfo = function(m) return MAPS[m] and { name = MAPS[m][4] } end,
+        GetWorldPosFromMapPos = function(m, v)
+            local at = MAPS[m]
+            if at then return 0, Vec(at[1] + v.x * at[3], at[2] + v.y * at[3]) end
+        end,
+        GetMapPosFromWorldPos = function(_, v, m)
+            local at = MAPS[m]
+            return m, Vec((v.x - at[1]) / at[3], (v.y - at[2]) / at[3])
+        end,
+    }
+    env.C_AddOns = { IsAddOnLoaded = function(name) return c.addons and c.addons[name] or false end }
+    env.Enum = { PlayerInteractionType = { GuildBanker = 10 } }
+    env.MAX_GUILDBANK_TABS = 8
+    env.GetGuildBankMoney = function() return c.bank.money end
+    env.QueryGuildBankLog = function(tab)
+        assert(tab == 9, "the money log is the tab after the last")
+        env.C_Timer.After(0.3, function() c:Fire("GUILDBANKLOG_UPDATE") end)
+    end
+    env.GetNumGuildBankMoneyTransactions = function() return #c.bank.log end
+    -- c.bank.log: { kind, name, amount, at }; the game tells whole hours of age.
+    env.GetGuildBankMoneyTransaction = function(i)
+        local l = c.bank.log[i]
+        local hours = math.floor((c.clock - l[4]) / 3600)
+        return l[1], l[2], l[3], math.floor(hours / 8760), math.floor(hours % 8760 / 720), math.floor(hours % 720 / 24), hours % 24
+    end
+    for _, name in ipairs({ "ZoneTextFrame", "SubZoneTextFrame" }) do New(c, "Frame", env.UIParent, name).shown = false end
+    env.ZoneTextString = New(c, "FontString", env.ZoneTextFrame)
+    env.SubZoneTextString = New(c, "FontString", env.SubZoneTextFrame)
+    env.FadingFrame_Show = function(f) f:Show() end
+    env.MapCanvasPinMixin = { SetPosition = function(p, x, y) p.at = { x, y } end, UseFrameLevelType = function() end,
+        SetScalingLimits = function() end }
+    env.MapCanvasDataProviderMixin = { GetMap = function() return env.WorldMapFrame end }
+    local map = New(c, "Frame", env.UIParent, "WorldMapFrame")
+    map.shown, map.pins, map.mapID = true, {}, 1
+    map.ScrollContainer = New(c, "Frame", map)
+    map.ScrollContainer.GetNormalizedCursorPosition = function() return 0.25, 0.75 end
+    map.AddDataProvider = function(_, p) map.provider = p end
+    map.GetMapID = function() return map.mapID end
+    map.RemoveAllPinsByTemplate = function() map.pins = {} end
+    map.AcquirePin = function(_, _, ...)
+        local pin = env.Mixin({ Rim = New(c, "Texture", map), Icon = New(c, "Texture", map) }, env.SilvermystLocalePinMixin)
+        pin:OnAcquired(...)
+        table.insert(map.pins, pin)
+    end
+end
+
+function Client:Files()
+    local out = {}
+    for line in io.lines(DIR .. "SilvermystSmugglers.toc") do
+        line = line:gsub("%s+$", "")
+        if line == "MapPins.xml" then
+            for x in io.lines(DIR .. line) do
+                local file = x:match('<Script file="([^"]+)"')
+                if file then table.insert(out, file) end
+            end
+        elseif line ~= "" and line:sub(1, 1) ~= "#" then
+            table.insert(out, (line:gsub("\\", "/")))
+        end
+    end
+    return out
+end
+
+function Client:Login()
+    self.ns = {}
+    self.online = true
+    self.env.SilvermystSmugglersDB = self.opts.db
+    for _, file in ipairs(self:Files()) do
+        local chunk = assert(loadfile(DIR .. file))
+        setfenv(chunk, self.env)
+        chunk("SilvermystSmugglers", self.ns)
+    end
+    self:Fire("ADDON_LOADED", "SilvermystSmugglers")
+    self:Fire("PLAYER_LOGIN")
+    self:Fire("PLAYER_ENTERING_WORLD")
+    return self
+end
+
+function Client:Logout() self.online = false end
+
+function Client:Fire(event, ...)
+    for i = 1, #self.frames do
+        local f = self.frames[i]
+        if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+
+function Client:Tick(dt)
+    self.clock = self.clock + dt
+    self.allowance = math.min(10, self.allowance + dt)
+    local due, later = {}, {}
+    for _, t in ipairs(self.timers) do table.insert(t.at <= self.clock + 1e-6 and due or later, t) end
+    self.timers = later
+    for _, t in ipairs(due) do t.fn() end
+    for i = 1, #self.frames do
+        local f = self.frames[i]
+        if f.shown and f.scripts.OnUpdate then f.scripts.OnUpdate(f, dt) end
+    end
+end
+
+function Client:Slash(text) self.env.SlashCmdList.SILVERMYSTSMUGGLERS(text) end
+function Client:OpenBank() self:Fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 10) end
+function Client:CloseBank() self:Fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 10) end
+function Client:Said(text)
+    for _, line in ipairs(self.chat) do if line:find(text, 1, true) then return true end end
+    return false
+end
+
+return H
