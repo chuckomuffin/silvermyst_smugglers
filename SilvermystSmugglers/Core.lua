@@ -4,7 +4,7 @@ local ADDON, ns = ...
 local Util = ns.Util
 
 ns.GUILD = "Silvermyst Smugglers"
-ns.VERSION = "2.0.0"
+ns.VERSION = "2.1.0"
 
 local DEFAULTS = {
     cards = "auto",        -- auto: Cinematic's card when it can, else ours; own; off

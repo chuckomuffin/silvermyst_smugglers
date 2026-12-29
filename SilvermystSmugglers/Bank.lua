@@ -206,26 +206,91 @@ function Bank:Balances()
     return out
 end
 
-local function NewSum(label) return { label = label, into = 0, out = 0, count = 0 } end
-local function Add(sum, line)
+local function Change(line) return line.kind == "d" and line.amount or -line.amount end
+
+-- The balance over time as far back as it can be known: { time, money, by },
+-- and worked = true where it's worked out from the money log, not read. The
+-- log reaches back past the first reading, so undoing its lines one by one
+-- gives the balance before each. Between two readings its lines are filled in
+-- only where they explain the whole difference.
+function Bank:History()
+    local reads, lines = self:Balances(), self:Lines()
+    if #reads == 0 then return {} end
+    local out = {}
+    local first = reads[1]
+    -- (The log is read a moment after the balance: a line can end just past it.)
+    local money, back = first.money, {}
+    for i = #lines, 1, -1 do
+        local line = lines[i]
+        if line.hi <= first.time + 60 then
+            back[#back + 1] = { time = math.min(line.hi, first.time - 1), money = money, worked = true }
+            money = money - Change(line)
+            if money < 0 then -- (something the log doesn't show came in between: no further)
+                money = nil
+                break
+            end
+            back[#back].before, back[#back].start = money, line.lo
+        end
+    end
+    local oldest = back[#back]
+    if oldest and money then out[1] = { time = oldest.start, money = oldest.before, worked = true } end
+    for i = #back, 1, -1 do out[#out + 1] = { time = back[i].time, money = back[i].money, worked = true } end
+    for i, read in ipairs(reads) do
+        out[#out + 1] = read
+        local following = reads[i + 1]
+        if following then
+            local between, total = {}, read.money
+            for _, line in ipairs(lines) do
+                if line.lo >= read.time and line.hi <= following.time then
+                    total = total + Change(line)
+                    between[#between + 1] = { time = line.hi, money = total, worked = true }
+                end
+            end
+            if total == following.money then
+                for _, b in ipairs(between) do out[#out + 1] = b end
+            end
+        end
+    end
+    return out
+end
+
+local function NewSum(label, id) return { label = label, id = id, into = 0, out = 0, count = 0, who = {} } end
+local function AddTo(sum, line)
     if line.kind == "d" then sum.into = sum.into + line.amount else sum.out = sum.out + line.amount end
     sum.count = sum.count + 1
 end
+local function Add(sum, line)
+    AddTo(sum, line)
+    sum.who[line.name] = sum.who[line.name] or { label = line.name, into = 0, out = 0, count = 0 }
+    AddTo(sum.who[line.name], line)
+end
+
+-- One of Totals' sums by guild member, biggest depositor first.
+function Bank:Members(sum)
+    local out = {}
+    for _, member in pairs(sum.who) do out[#out + 1] = member end
+    table.sort(out, function(a, b)
+        if a.into ~= b.into then return a.into > b.into end
+        if a.out ~= b.out then return a.out > b.out end
+        return a.label < b.label
+    end)
+    return out
+end
 
 -- { all, months = newest first, years = newest first, since }; each sum has
--- into, out, count and label.
+-- id, label, into, out, count and who (the same by member).
 function Bank:Totals()
     local lines = self:Lines()
-    local t = { all = NewSum("All time"), months = {}, years = {}, month = {}, year = {} }
+    local t = { all = NewSum("All time", "all"), months = {}, years = {}, month = {}, year = {} }
     for i = #lines, 1, -1 do
         local line = lines[i]
         local month, year = date("%Y-%m", line.hi), date("%Y", line.hi)
         if not t.month[month] then
-            t.month[month] = NewSum(date("%B %Y", line.hi))
+            t.month[month] = NewSum(date("%B %Y", line.hi), month)
             table.insert(t.months, t.month[month])
         end
         if not t.year[year] then
-            t.year[year] = NewSum(year)
+            t.year[year] = NewSum(year, year)
             table.insert(t.years, t.year[year])
         end
         Add(t.all, line)

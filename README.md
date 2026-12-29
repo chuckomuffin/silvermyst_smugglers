@@ -2,7 +2,7 @@
 
 A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On characters outside the guild it does nothing.
 
-- **Guild Bank**: the balance over time as a graph, and deposits and withdrawals by month, by year and in all.
+- **Guild Bank**: the balance over time as a graph, and deposits and withdrawals by month, by year, by guild member and in all.
 - **Guild Locales**: places any member can mark on the map, with a name, description, icon and size.
 - **Locale cards**: a card on screen as you walk into a Locale. With the Cinematic addon on, it is Cinematic's own card.
 - **Guild Log**: written whenever two or more members are grouped and finish a quest, dungeon or raid.
@@ -32,7 +32,7 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 
 ## Good to know
 
-**Guild bank.** The game shows the balance and the money log only while the bank is open, and the log only holds about its last 25 lines. So someone with the addon has to open the bank often enough that no line slips by, and history starts the first time someone does. The log gives ages in whole hours, so times are to the hour. Repairs and bank tabs paid from guild gold count as withdrawals.
+**Guild bank.** The game shows the balance and the money log only while the bank is open, and the log only holds about its last 25 lines. So someone with the addon has to open the bank often enough that no line slips by, and records start the first time someone does. The graph goes further back than that first reading by working backwards through the log: as far as its oldest line, and no further, because the game keeps nothing older. Those points say "Worked out from the money log" when you hover over them. The log gives ages in whole hours, so times are to the hour. Repairs and bank tabs paid from guild gold count as withdrawals.
 
 **Syncing** happens at login, on joining a group with a guildmate, every 15 minutes, and at once when something new is made. Two copies must be online together at some point. The game blocks addon messages during boss fights, so those wait.
 

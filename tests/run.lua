@@ -212,6 +212,65 @@ test("the money log is read once per line, whoever reads it", function()
     same(a.ns.Bank:Balances()[1].money, 5005000, "the newest")
 end)
 
+test("the graph reaches back through the money log, and members are told apart", function()
+    local net = H.Network()
+    local now = H.START
+    local bank = { money = 100000, log = {
+        { "deposit", "Lil Glen", 50000, now - 40 * 24 * HOUR },
+        { "withdraw", "Rex Ironsight", 20000, now - 10 * 24 * HOUR },
+        { "deposit", "Rex Ironsight", 30000, now - 600 },
+    } }
+    local a = Player(net, 1, { bank = bank }):Login()
+    same(#a.ns.Bank:History(), 0, "nothing before the first reading")
+    a:OpenBank() net:Advance(4) a:CloseBank()
+    local function Money() local m = {} for _, h in ipairs(a.ns.Bank:History()) do m[#m + 1] = h.money end return table.concat(m, " ") end
+    same(Money(), "40000 90000 70000 100000 100000", "worked back")
+    local h = a.ns.Bank:History()
+    check(h[1].worked and not h[#h].worked, "marked as worked out")
+    check(now - h[1].time > 39 * 24 * HOUR, "from 40 days back")
+    for i = 2, #h do check(h[i].time >= h[i - 1].time, "in order " .. i) end
+    -- Two more while nobody looked, then a reading that they explain.
+    net:Advance(3 * HOUR, 50)
+    table.insert(bank.log, { "deposit", "Lil Glen", 7000, a.clock })
+    net:Advance(3 * HOUR, 50)
+    table.insert(bank.log, { "withdraw", "Lil Glen", 2000, a.clock })
+    bank.money = 105000
+    net:Advance(3 * HOUR, 50)
+    a:OpenBank() net:Advance(4) a:CloseBank()
+    same(Money(), "40000 90000 70000 100000 100000 107000 105000 105000", "filled in between")
+    -- Something the log doesn't show: no guessing.
+    bank.money = 1000000
+    net:Advance(3 * HOUR, 50)
+    a:OpenBank() net:Advance(4) a:CloseBank()
+    same(a.ns.Bank:History()[9].money, 1000000, "only what was read")
+    local t = a.ns.Bank:Totals()
+    local who = a.ns.Bank:Members(t.all)
+    same(#who, 2, "members")
+    same(who[1].label .. " " .. who[1].into .. " " .. who[1].out, "Lil Glen 57000 2000", "biggest depositor first")
+    same(who[2].label .. " " .. who[2].into .. " " .. who[2].out, "Rex Ironsight 30000 20000", "then the next")
+    for _, list in ipairs({ t.months, t.years }) do
+        local into = 0
+        for _, sum in ipairs(list) do for _, m in ipairs(a.ns.Bank:Members(sum)) do into = into + m.into end end
+        same(into, 87000, "periods add up by member")
+    end
+    a.ns.UI:Open(1) net:Advance(1)
+    for _, f in ipairs(a.frames) do if f.item and f.item.id == t.months[1].id then f:Click() break end end
+    local shown = false
+    for _, f in ipairs(a.frames) do if f.shown and f.item and f.item.label == "Lil Glen" then shown = true end end
+    check(shown, "a month's row opens it by member")
+end)
+
+test("a log that can't add up stops the graph where it stops making sense", function()
+    local net = H.Network()
+    local bank = { money = 1000, log = {
+        { "deposit", "Lil Glen", 500, H.START - 9 * HOUR }, { "deposit", "Lil Glen", 5000, H.START - 6 * HOUR },
+        { "deposit", "Lil Glen", 400, H.START - 3 * HOUR } } }
+    local a = Player(net, 1, { bank = bank }):Login()
+    a:OpenBank() net:Advance(4)
+    for _, h in ipairs(a.ns.Bank:History()) do check(h.money >= 0, "never below nothing") end
+    same(a.ns.Bank:History()[1].money, 600, "starts after the gap")
+end)
+
 test("random deposits read by random members are all counted, once", function()
     math.randomseed(7)
     local off, total = 0, 0

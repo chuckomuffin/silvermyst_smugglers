@@ -1,5 +1,5 @@
 -- Silvermyst Smugglers: the Guild Bank tab. The balance over time, and what
--- went in and out by month, by year and in all.
+-- went in and out by month, by year, by member and in all.
 
 local _, ns = ...
 local W, Util, Bank = ns.Widgets, ns.Util, ns.Bank
@@ -98,7 +98,9 @@ local function BuildPlot(parent)
         end
         GameTooltip:SetText(Util.Money(spot.money), 1, 1, 1)
         GameTooltip:AddLine(date("%b %d, %Y  %H:%M", spot.time), 0.6, 0.67, 0.71)
-        if spot.by and spot.by ~= "" then GameTooltip:AddLine("Read by " .. spot.by, 0.6, 0.67, 0.71) end
+        if spot.worked then
+            GameTooltip:AddLine("Worked out from the money log", 0.6, 0.67, 0.71)
+        elseif spot.by and spot.by ~= "" then GameTooltip:AddLine("Read by " .. spot.by, 0.6, 0.67, 0.71) end
         GameTooltip:Show()
     end)
 end
@@ -107,7 +109,7 @@ local function DrawPlot()
     plot.noLines() plot.noRules() plot.noLabels()
     plot.hair:Hide() plot.dot:Hide()
     plot.spots = nil
-    local all, now = Bank:Balances(), Util.Now()
+    local all, now = Bank:History(), Util.Now()
     local days = RANGES[range][2]
     local from = days and now - days * DAY or (all[1] and all[1].time or now)
     if now - from < DAY then from = now - DAY end
@@ -116,7 +118,7 @@ local function DrawPlot()
         if b.time >= from then shown[#shown + 1] = b else before = b end
     end
     -- (The balance as the range opens is the last one read before it.)
-    if before then table.insert(shown, 1, { time = from, money = before.money, by = before.by }) end
+    if before then table.insert(shown, 1, { time = from, money = before.money, by = before.by, worked = before.worked }) end
     plot.message:SetShown(#shown == 0)
     if #shown == 0 then
         plot.message:SetText("No balance recorded yet. Open the guild bank and it starts here.")
@@ -159,9 +161,10 @@ local function DrawPlot()
     for i, b in ipairs(shown) do
         local x = X(b.time)
         if x - lastX < 2 and i > 1 then
-            spots[#spots].y, spots[#spots].money, spots[#spots].time, spots[#spots].by = Y(b.money), b.money, b.time, b.by
+            local s = spots[#spots]
+            s.y, s.money, s.time, s.by, s.worked = Y(b.money), b.money, b.time, b.by, b.worked
         else
-            spots[#spots + 1] = { x = x, y = Y(b.money), money = b.money, time = b.time, by = b.by }
+            spots[#spots + 1] = { x = x, y = Y(b.money), money = b.money, time = b.time, by = b.by, worked = b.worked }
             lastX = x
         end
     end
@@ -205,8 +208,19 @@ local VIEWS = {
     { "Monthly", { "Month", "Deposits", "Withdrawals", "Net" } },
     { "Yearly", { "Year", "Deposits", "Withdrawals", "Net" } },
     { "All lines", { "Who", "What", "Amount", "When (to the hour)" } },
+    { "By member", { "Member", "Deposits", "Withdrawals", "Net" } },
 }
-local heads = {}
+-- The time the member view covers: "all", a year ("2026") or a month ("2026-12").
+local period, stepper = "all", nil
+
+-- Every period there is, widest first.
+local function Periods(t)
+    local out = { t.all }
+    for _, sum in ipairs(t.years) do out[#out + 1] = sum end
+    for _, sum in ipairs(t.months) do out[#out + 1] = sum end
+    return out
+end
+local heads, hint = {}, nil
 
 local function Cells(parent, size, color)
     local cells = {}
@@ -230,11 +244,19 @@ local function Refresh()
     tiles[1]:Fill(t.thisMonth)
     tiles[2]:Fill(t.thisYear)
     tiles[3]:Fill(t.all, t.since and ("All time, since " .. date("%b %d, %Y", t.since)) or "All time")
+    stepper:SetShown(view == 4)
+    hint:SetShown(view <= 2 and #t.months > 0)
     for i, text in ipairs(VIEWS[view][2]) do heads[i]:SetText(text) end
     if view == 3 then
         local lines, out = Bank:Lines(), {}
         for i = #lines, 1, -1 do out[#out + 1] = lines[i] end
         tableList:SetItems(out)
+    elseif view == 4 then
+        local list, at = Periods(t), 1
+        for i, sum in ipairs(list) do if sum.id == period then at = i end end
+        stepper.list, stepper.at = list, at
+        stepper.label:SetText(list[at].label)
+        tableList:SetItems(Bank:Members(list[at]))
     else
         tableList:SetItems(view == 1 and t.months or t.years)
     end
@@ -267,6 +289,26 @@ local function Build(parent)
         b:SetPoint("TOPLEFT", (i - 1) * 84, -311)
         viewButtons[i] = b
     end
+    -- "< December 2026 >", for the member view.
+    stepper = CreateFrame("Frame", nil, page)
+    stepper:SetSize(220, 24)
+    stepper:SetPoint("TOPRIGHT", 0, -311)
+    local function Step(by)
+        local sum = stepper.list and stepper.list[stepper.at + by]
+        if not sum then return end
+        period = sum.id
+        tableList:SetItems({}, true)
+        Refresh()
+    end
+    local wider = W.Button(stepper, "<", 26, function() Step(-1) end)
+    wider:SetPoint("LEFT")
+    local later = W.Button(stepper, ">", 26, function() Step(1) end)
+    later:SetPoint("RIGHT")
+    stepper.label = W.Text(stepper, 13, "text", "CENTER")
+    stepper.label:SetPoint("CENTER")
+    hint = W.Text(page, 11, "soft", "RIGHT")
+    hint:SetPoint("TOPRIGHT", 0, -317)
+    hint:SetText("Click a row to see it by member")
     local head = CreateFrame("Frame", nil, page)
     head:SetPoint("TOPLEFT", 0, -338)
     head:SetPoint("TOPRIGHT", 0, -338)
@@ -275,6 +317,12 @@ local function Build(parent)
     tableList = W.List(page, 22, function(row)
         W.Fill(row, "panel")
         row.cells = Cells(row, 12, "text")
+        row:SetScript("OnClick", function(self)
+            if view > 2 then return end
+            period, view = self.item.id, 4
+            tableList:SetItems({}, true)
+            Refresh()
+        end)
     end, function(row, item)
         local c = row.cells
         if view == 3 then

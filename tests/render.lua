@@ -113,6 +113,9 @@ for i, name in ipairs({ "bank", "locales", "log", "journal" }) do
     UI:Open(i)
     Page(name, c.env.SilvermystSmugglersWindow)
 end
+UI:Open(1)
+for _, f in ipairs(c.frames) do if f.scripts.OnClick and f.children[1] and f.children[1].text == "By member" then f:Click() end end
+Page("members", c.env.SilvermystSmugglersWindow)
 UI:EditLocale(hold)
 Page("locale-form", c.env.SilvermystSmugglersWindow)
 c.env.SilvermystSmugglersWindow:Hide()
