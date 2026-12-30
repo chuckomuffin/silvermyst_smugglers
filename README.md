@@ -46,7 +46,7 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 
 **Visual styles.** WoW Forever, the default, is built from the game's own window and button art. The others are Moonlit Harbor (dark blue), Captain's Chart (ink on paper) and Class Colors (charcoal with your class's color). Changing style takes effect at once.
 
-**New versions.** Addons can't check anything online. Each copy says its version when it syncs, so you hear of a newer one once a guildmate who has it is online with you. Version 2.1 and older can't show these notices.
+**New versions.** Addons can't check anything online. Each copy says its version when it syncs, so you hear of a newer one, in chat and next to the window's title, once a guildmate who has it is online with you. Version 2.1 and older can't show these notices.
 
 **Locales** can't be marked inside dungeons and raids, where the game doesn't tell addons where you are. The same Locale's card waits ten minutes before it shows again.
 

@@ -668,7 +668,17 @@ test("a newer version is noticed, both ways, once", function()
     a.ns.Sync:Hello(true) net:Advance(20) b.ns.Sync:Hello(true) net:Advance(20)
     for _, line in ipairs(a.chat) do if line:find("2.10.0 is out", 1, true) then told = told + 1 end end
     same(told, 1, "told once")
-    a.ns.UI:Open(5) a.ns.UI:Open(1)
+    for _, c in ipairs({ a, b }) do
+        for _, style in ipairs(c.ns.Widgets.STYLES) do
+            c.ns.UI:Open(1)
+            c.ns.Widgets.SetStyle(style.id)
+            local w = c.env.SilvermystSmugglersWindow
+            local shown = style.native and w.chrome.title or w.newer.shown and w.newer:GetText() or ""
+            same(shown:find("Version 2.10.0 is available", 1, true) ~= nil, c == a, style.id .. " title")
+            same(w.news:IsShown(), c == a, style.id .. " button")
+        end
+    end
+    a.ns.UI:Open(5)
     for _, bad in ipairs({ "9", "9.9", "9.9.9x", "99999.0.0", "|cff.1.1", "" }) do a.ns.Update:Heard(bad, "x") end
     same(a.ns.Update:Available(), "2.10.0", "nonsense ignored")
     local later = Back(a) net:Advance(20)

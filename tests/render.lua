@@ -48,7 +48,7 @@ local function Draw(root, height)
                 r.w and not r.wrap and not r.multi and "hidden" or "visible", r.kind == "EditBox" and not r.multi and "padding:4px 8px" or ""), Html(r:GetText()))
         elseif r.window then -- (stand-ins for the client's own art)
             Box(r, "background:linear-gradient(#2a221b,#1d1712);border:3px solid #8d7a5c;border-radius:5px;box-sizing:border-box")
-            Box(r, "height:24px;background:linear-gradient(#4a3a2a,#2c2219);color:#ffd100;font-size:13px;line-height:24px;text-align:center", r.title)
+            Box(r, "height:24px;background:linear-gradient(#4a3a2a,#2c2219);color:#ffd100;font-size:13px;line-height:24px;text-align:center", Html(r.title))
             r.CloseButton:SetSize(22, 22) r.CloseButton:SetPoint("TOPRIGHT", -2, -1)
             Box(r.CloseButton, "background:#7a1712;border:1px solid #c9a35a;color:#ffd100;text-align:center;line-height:18px;box-sizing:border-box", "x")
             Box(r.Inset, "background:rgba(0,0,0,.35);border:1px solid #6b5c46;box-sizing:border-box")
@@ -148,4 +148,10 @@ for _, style in ipairs(c.ns.Widgets.STYLES) do
     c.ns.Card:ShowOwn(c.ns.Store:Get("locale", hold))
     c.env.SilvermystLocaleCard.alpha = 1
     Page(style.id .. "-card", c.env.SilvermystLocaleCard)
+end
+c.ns.db.newest = "2.3.0" -- (last: the title with a newer version about)
+for _, style in ipairs(c.ns.Widgets.STYLES) do
+    c.ns.Widgets.SetStyle(style.id)
+    UI:Open(1)
+    Page(style.id .. "-update", c.env.SilvermystSmugglersWindow)
 end

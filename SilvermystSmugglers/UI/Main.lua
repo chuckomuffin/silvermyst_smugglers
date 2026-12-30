@@ -18,6 +18,19 @@ function UI:AddTab(index, build, refresh, topics)
     end
 end
 
+-- "Version 2.3.0 is available" next to the title, and the button to where to
+-- get it. Nothing at all while there's no newer version.
+local function ShowNews()
+    local newest = ns.Update:Available()
+    local text = newest and ("Version " .. newest .. " is available") or ""
+    window.news:SetShown(newest ~= nil)
+    window.newer:SetText(text)
+    window.newer:SetShown(not W.style.native)
+    if window.chrome and window.chrome.SetTitle then
+        window.chrome:SetTitle("Silvermyst Smugglers" .. (newest and ("   |cffffffff" .. text .. "|r") or ""))
+    end
+end
+
 local function Build()
     window = CreateFrame("Frame", "SilvermystSmugglersWindow", UIParent, "BackdropTemplate")
     window:SetSize(880, 580)
@@ -39,8 +52,9 @@ local function Build()
     title:SetText("Silvermyst Smugglers")
     local close = W.Button(window, "Close", 60, function() window:Hide() end)
     close:SetPoint("TOPRIGHT", -16, -14)
-    -- "Version 2.3.0 is out": at the tabs' right end.
-    window.news = W.Button(window, "", 170, function() UI:Open(5) end)
+    window.newer = W.Text(window, 13, "text")
+    window.newer:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 14, 3)
+    window.news = W.Button(window, "Get the update", 130, function() UI:Open(5) end)
 
     window.buttons, window.pages = {}, {}
     for i, name in ipairs(TABS) do
@@ -63,7 +77,7 @@ local function Build()
             chrome:EnableMouse(false)
             if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(chrome) end
             if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(chrome) end
-            if chrome.SetTitle then chrome:SetTitle("Silvermyst Smugglers") end
+            window.chrome = chrome
             if chrome.CloseButton then chrome.CloseButton:SetScript("OnClick", function() window:Hide() end) end
             if chrome.Inset then
                 chrome.Inset:ClearAllPoints()
@@ -79,6 +93,7 @@ local function Build()
         for i, b in ipairs(window.buttons) do b:SetPoint("TOPLEFT", 20 + (i - 1) * 126, top) end
         window.news:SetPoint("TOPRIGHT", -20, top)
         for _, page in pairs(window.pages) do page:SetPoint("TOPLEFT", 20, style.pageTop or -86) end
+        ShowNews()
     end)
     window:HookScript("OnHide", W.ClosePopup)
     window:Hide()
@@ -106,9 +121,7 @@ function UI:Open(index)
         window.pages[current] = page
         self.tabs[current].build(page)
     end
-    local newest = ns.Update:Available()
-    window.news:SetShown(newest ~= nil)
-    if newest then window.news:SetLabel("Version " .. newest .. " is out") end
+    ShowNews()
     window:Show()
     if active then self.tabs[current].refresh() end
 end
