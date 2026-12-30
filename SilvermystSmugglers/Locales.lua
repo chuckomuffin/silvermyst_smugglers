@@ -177,7 +177,7 @@ end
 
 ns:Listen("locale", function(key, rec, remote, isNew)
     list = nil
-    if key and remote and isNew and rec.deleted ~= 1 and ns.db.settings.announce and Util.Now() - rec.ver < 60 then
+    if key and remote and isNew and rec.deleted ~= 1 and ns.db.settings.sayLocale and Util.Now() - rec.ver < 60 then
         ns:Print(rec.author .. " marked a new Locale: " .. rec.name .. " (" .. Locales:MapName(rec.map) .. ")")
     end
 end)

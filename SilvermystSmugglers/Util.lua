@@ -121,7 +121,12 @@ local function Commas(n)
 end
 
 -- 1234567 copper -> "123g 45s 67c"; short leaves out what doesn't matter.
-function Util.Money(copper, short)
+Util.COINS = { g = "ffd100", s = "c7c7cf", c = "eda55f" }
+local BRIGHT = { g = "ffd100", s = "c7c7cf", c = "eda55f" }
+
+-- bright: for the game's dark tooltips, whatever the window's style.
+function Util.Money(copper, short, bright)
+    local coins = bright and BRIGHT or Util.COINS
     copper = math.floor((tonumber(copper) or 0) + 0.5)
     local sign = copper < 0 and "-" or ""
     copper = math.abs(copper)
@@ -130,9 +135,9 @@ function Util.Money(copper, short)
     local c = copper % 100
     if short and g >= 10 then return sign .. Commas(g) .. "g" end
     local parts = {}
-    if g > 0 then parts[#parts + 1] = "|cffffd100" .. Commas(g) .. "g|r" end
-    if s > 0 then parts[#parts + 1] = "|cffc7c7cf" .. s .. "s|r" end
-    if (c > 0 and not short) or #parts == 0 then parts[#parts + 1] = "|cffeda55f" .. c .. "c|r" end
+    if g > 0 then parts[#parts + 1] = "|cff" .. coins.g .. Commas(g) .. "g|r" end
+    if s > 0 then parts[#parts + 1] = "|cff" .. coins.s .. s .. "s|r" end
+    if (c > 0 and not short) or #parts == 0 then parts[#parts + 1] = "|cff" .. coins.c .. c .. "c|r" end
     return sign .. table.concat(parts, " ")
 end
 

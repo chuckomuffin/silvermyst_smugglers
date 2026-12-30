@@ -190,6 +190,36 @@ function Log:Entries()
     return out
 end
 
+-- want: any of kind ("q", "d", "r"), member, zone, since (a time), text (part
+-- of a title, place, boss or name). Each one narrows the list.
+function Log:Filter(want)
+    local out, text = {}, want.text and want.text:lower() or ""
+    for _, e in ipairs(self:Entries()) do
+        local ok = (not want.kind or e.kind == want.kind) and (not want.member or e.set[want.member])
+            and (not want.zone or e.zone == want.zone) and (not want.since or e.time >= want.since)
+        if ok and text ~= "" then
+            local all = table.concat({ e.title, e.zone or "", e.detail, table.concat(e.members, " ") }, " "):lower()
+            ok = all:find(text, 1, true) ~= nil
+        end
+        if ok then out[#out + 1] = e end
+    end
+    return out
+end
+
+-- Everyone and everywhere in the log, for the filters to offer.
+function Log:Names()
+    local people, places, seen = {}, {}, {}
+    for _, e in ipairs(self:Entries()) do
+        for _, name in ipairs(e.members) do
+            if not seen["m" .. name] then seen["m" .. name] = true people[#people + 1] = name end
+        end
+        if e.zone and e.zone ~= "" and not seen["z" .. e.zone] then seen["z" .. e.zone] = true places[#places + 1] = e.zone end
+    end
+    table.sort(people)
+    table.sort(places)
+    return people, places
+end
+
 function Log:Sentence(e)
     local verb = e.kind == "q" and "finished" or e.done and "cleared" or "fought through"
     local what = e.kind == "q" and ("\"" .. e.title .. "\"") or e.title
@@ -198,7 +228,7 @@ end
 
 ns:Listen("log", function(_, rec, remote, isNew)
     entries = nil
-    if remote and isNew and ns.db.settings.announce and rec.kind ~= "q" and Util.Now() - rec.ver < 60 then
+    if remote and isNew and ns.db.settings.sayLog and rec.kind ~= "q" and Util.Now() - rec.ver < 60 then
         local inGroup = false
         for _, name in ipairs(Util.Split(rec.members, ",")) do
             if name == Util.Me() then inGroup = true end

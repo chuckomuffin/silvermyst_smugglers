@@ -213,10 +213,15 @@ local function Change(line) return line.kind == "d" and line.amount or -line.amo
 -- log reaches back past the first reading, so undoing its lines one by one
 -- gives the balance before each. Between two readings its lines are filled in
 -- only where they explain the whole difference.
+local history
+ns:Listen("tx", function() history = nil end)
+ns:Listen("bal", function() history = nil end)
+
 function Bank:History()
+    if history then return history end
     local reads, lines = self:Balances(), self:Lines()
     if #reads == 0 then return {} end
-    local out = {}
+    local out, at = {}, 1
     local first = reads[1]
     -- (The log is read a moment after the balance: a line can end just past it.)
     local money, back = first.money, {}
@@ -240,17 +245,20 @@ function Bank:History()
         local following = reads[i + 1]
         if following then
             local between, total = {}, read.money
-            for _, line in ipairs(lines) do
-                if line.lo >= read.time and line.hi <= following.time then
+            while lines[at] and lines[at].hi <= following.time do -- (lines are in the order they end)
+                local line = lines[at]
+                if line.lo >= read.time then
                     total = total + Change(line)
                     between[#between + 1] = { time = line.hi, money = total, worked = true }
                 end
+                at = at + 1
             end
             if total == following.money then
                 for _, b in ipairs(between) do out[#out + 1] = b end
             end
         end
     end
+    history = out
     return out
 end
 

@@ -15,7 +15,7 @@ ns.Card = Card
 
 local HAND_WAIT = 7       -- Cinematic holds a place new to it up to 5 seconds
 local GIVE_UP = 45        -- a card that couldn't show by then is dropped
-local IN, HOLD, OUT = 0.9, 5, 1.4
+local IN, OUT = 0.9, 1.4
 
 ---------------------------------------------------------------------------
 -- Our own card
@@ -23,67 +23,61 @@ local IN, HOLD, OUT = 0.9, 5, 1.4
 
 local card
 
-local function Half(parent, left, r, g, b, a, height, y)
+local function Half(parent, left, color, a, height, y)
     local t = parent:CreateTexture(nil, "BACKGROUND")
     t:SetTexture("Interface\\Buttons\\WHITE8X8")
     t:SetHeight(height)
     t:SetWidth(330)
     t:SetPoint(left and "RIGHT" or "LEFT", parent, "TOP", 0, y)
-    local clear, full = CreateColor(r, g, b, 0), CreateColor(r, g, b, a)
-    t:SetGradient("HORIZONTAL", left and clear or full, left and full or clear)
+    ns.Widgets.Skin(function()
+        local c = ns.Widgets.COLORS[color]
+        local clear, full = CreateColor(c[1], c[2], c[3], 0), CreateColor(c[1], c[2], c[3], a)
+        t:SetGradient("HORIZONTAL", left and clear or full, left and full or clear)
+    end)
     return t
 end
 
-local function Text(parent, font, size, r, g, b)
-    local s = parent:CreateFontString(nil, "OVERLAY")
-    s:SetFont(font, size, "")
-    s:SetTextColor(r, g, b)
-    s:SetShadowColor(0, 0, 0, 0.9)
-    s:SetShadowOffset(1, -1)
-    s:SetJustifyH("CENTER")
-    return s
-end
-
 local function Build()
+    local W = ns.Widgets
     card = CreateFrame("Frame", "SilvermystLocaleCard", UIParent)
     card:SetSize(660, 170)
     card:SetPoint("TOP", UIParent, "TOP", 0, -130)
     card:SetFrameStrata("HIGH")
     card:EnableMouse(false)
     for _, left in ipairs({ true, false }) do
-        Half(card, left, 0.03, 0.07, 0.10, 0.82, 150, -95)
-        Half(card, left, 0.86, 0.72, 0.42, 0.9, 1, -20)
-        Half(card, left, 0.86, 0.72, 0.42, 0.9, 1, -170)
+        Half(card, left, "band", 0.88, 150, -95)
+        Half(card, left, "gold", 0.9, 1, -20)
+        Half(card, left, "gold", 0.9, 1, -170)
     end
     card.icon = card:CreateTexture(nil, "ARTWORK")
     card.icon:SetSize(40, 40)
     card.icon:SetPoint("CENTER", card, "TOP", 0, -20)
     card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local rim = card:CreateTexture(nil, "BORDER")
-    rim:SetColorTexture(0.86, 0.72, 0.42)
+    W.Tint(rim, "gold")
     rim:SetPoint("TOPLEFT", card.icon, -2, 2)
     rim:SetPoint("BOTTOMRIGHT", card.icon, 2, -2)
-    local plain = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
-    card.over = Text(card, plain, 11, 0.86, 0.72, 0.42)
+    card.over = W.Text(card, 11, "gold", "CENTER")
     card.over:SetPoint("TOP", 0, -46)
-    card.name = Text(card, "Fonts\\MORPHEUS.TTF", 34, 0.97, 0.94, 0.86)
+    card.name = W.Text(card, 34, "text", "CENTER", true)
     card.name:SetPoint("TOP", 0, -62)
     card.name:SetWidth(620)
     card.name:SetWordWrap(false)
-    card.desc = Text(card, plain, 14, 0.80, 0.84, 0.86)
+    card.desc = W.Text(card, 14, "text", "CENTER")
     card.desc:SetPoint("TOP", 0, -104)
     card.desc:SetWidth(520)
+    card.desc:SetWordWrap(true)
     card.desc:SetMaxLines(3)
     card:Hide()
     card:SetScript("OnUpdate", function(self, elapsed)
         self.age = self.age + elapsed
-        local a = self.age
-        if a >= IN + HOLD + OUT then
+        local a, hold = self.age, ns.db.settings.cardSeconds
+        if a >= IN + hold + OUT then
             self:Hide()
         elseif a < IN then
             self:SetAlpha(a / IN)
-        elseif a > IN + HOLD then
-            self:SetAlpha(1 - (a - IN - HOLD) / OUT)
+        elseif a > IN + hold then
+            self:SetAlpha(1 - (a - IN - hold) / OUT)
         else
             self:SetAlpha(1)
         end

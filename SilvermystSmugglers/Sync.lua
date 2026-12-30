@@ -12,6 +12,7 @@
 --   Q  store keys        whisper  "send me these"
 --   R  records           whisper  records
 --   N  records           guild    something just made or changed
+--   U  version           guild    "there is a newer version" (Update.lua)
 --
 -- After a trade that brought something in, the copy says hello again, so what
 -- two members learned reaches the others. A round that brings nothing ends it.
@@ -45,7 +46,15 @@ end
 
 local function Digests()
     local out = {}
-    for i, store in ipairs(Store.ORDER) do out[i] = Util.Hex(Store:Digest(store)) end
+    for i = 1, Store.FIRST do out[i] = Util.Hex(Store:Digest(Store.ORDER[i])) end
+    return table.concat(out, B)
+end
+
+-- The stores added since, in a field of their own that older copies skip, so
+-- a copy that has never heard of them doesn't seem to differ.
+local function Later()
+    local out = {}
+    for i = Store.FIRST + 1, #Store.ORDER do out[#out + 1] = Util.Hex(Store:Digest(Store.ORDER[i])) end
     return table.concat(out, B)
 end
 
@@ -53,7 +62,8 @@ function Sync:Hello(fresh, names)
     if not ns:Active() then return end
     if fresh then rounds = 0 end
     partner = nil
-    ns.Comm:Send(table.concat({ "H", self.PROTOCOL, Digests(), names and table.concat(names, B) or "" }, A), "GUILD")
+    ns.Comm:Send(table.concat({ "H", self.PROTOCOL, Digests(), names and table.concat(names, B) or "",
+        ns.VERSION, Later() }, A), "GUILD")
 end
 
 local function Item(store, key)
@@ -87,7 +97,9 @@ end
 local on = {}
 
 function on.H(fields, sender, name)
-    if fields[1] ~= Sync.PROTOCOL or fields[2] == Digests() then return end
+    ns.Update:Heard(fields[4], name)
+    if fields[1] ~= Sync.PROTOCOL then return end
+    if fields[2] == Digests() and (not fields[5] or fields[5] == Later()) then return end
     local delay = 0.5 + math.random() * 5
     if fields[3] and fields[3] ~= "" then
         local mine = false
@@ -217,12 +229,14 @@ end
 
 function on.N(fields) TakeRecords(fields[1]) end
 
+function on.U(fields, _, name) ns.Update:Heard(fields[1], name, true) end
+
 function Sync:OnText(text, channel, sender, name)
     local fields = Util.Split(text, A)
     local tag = table.remove(fields, 1)
     if not on[tag] then return end
     -- (Only hellos and news travel on the guild channel; the rest is between two.)
-    if (channel == "GUILD") ~= (tag == "H" or tag == "N") then return end
+    if (channel == "GUILD") ~= (tag == "H" or tag == "N" or tag == "U") then return end
     on[tag](fields, sender, name)
 end
 

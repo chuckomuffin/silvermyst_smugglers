@@ -2,23 +2,26 @@
 
 local _, ns = ...
 
-local W = {}
-ns.Widgets = W
-
-W.COLORS = {
-    bg = { 0.055, 0.082, 0.106 }, panel = { 0.086, 0.122, 0.153 }, raised = { 0.125, 0.169, 0.208 },
-    edge = { 0.20, 0.26, 0.31 }, gold = { 0.86, 0.72, 0.42 }, text = { 0.90, 0.92, 0.91 },
-    soft = { 0.60, 0.67, 0.71 }, into = { 0.36, 0.72, 0.60 }, out = { 0.88, 0.48, 0.40 }, bad = { 0.95, 0.45, 0.40 },
-}
+local W = ns.Widgets
 local COLORS = W.COLORS
 local FLAT = "Interface\\Buttons\\WHITE8X8"
+local TIP_EDGE = "Interface\\Tooltips\\UI-Tooltip-Border"
 
+local function FontFile() return STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF" end
+
+-- Paints a frame's box: color and edge are names of colors. The game's look
+-- has the tooltips' rounded border, the others a plain line.
 function W.Fill(frame, color, edge)
     if not frame.SetBackdrop then Mixin(frame, BackdropTemplateMixin) end
-    frame:SetBackdrop({ bgFile = FLAT, edgeFile = edge and FLAT or nil, edgeSize = edge and 1 or nil })
-    local c = COLORS[color]
-    frame:SetBackdropColor(c[1], c[2], c[3], 1)
-    if edge then frame:SetBackdropBorderColor(unpack(COLORS[edge])) end
+    W.Skin(function(style)
+        local soft = style.native and edge
+        frame:SetBackdrop({ bgFile = FLAT, edgeFile = edge and (soft and TIP_EDGE or FLAT) or nil,
+            edgeSize = edge and (soft and 12 or 1) or nil,
+            insets = soft and { left = 2, right = 2, top = 2, bottom = 2 } or nil })
+        local c = COLORS[color]
+        frame:SetBackdropColor(c[1], c[2], c[3], c[4] or 1)
+        if edge then frame:SetBackdropBorderColor(unpack(COLORS[edge])) end
+    end)
 end
 
 function W.Panel(parent, color, edge)
@@ -27,37 +30,78 @@ function W.Panel(parent, color, edge)
     return f
 end
 
-function W.Text(parent, size, color, justify)
+-- A texture in one of the style's colors.
+function W.Tint(texture, color, alpha)
+    W.Skin(function()
+        local c = COLORS[color]
+        texture:SetColorTexture(c[1], c[2], c[3], alpha or 1)
+    end)
+    return texture
+end
+
+function W.Text(parent, size, color, justify, title)
     local s = parent:CreateFontString(nil, "OVERLAY")
-    s:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size or 12, "")
-    s:SetTextColor(unpack(COLORS[color or "text"]))
     s:SetJustifyH(justify or "LEFT")
+    s.tone = color or "text"
+    function s:Color(name)
+        self.tone = name
+        self:SetTextColor(unpack(COLORS[name]))
+    end
+    W.Skin(function(style)
+        s:SetFont(title and not style.plain and "Fonts\\MORPHEUS.TTF" or FontFile(), size or 12, "")
+        s:SetShadowColor(0, 0, 0, style.shadow)
+        s:SetShadowOffset(1, -1)
+        s:Color(s.tone)
+    end)
     s:SetWordWrap(false)
     return s
 end
 
-function W.Title(parent, size)
-    local s = W.Text(parent, size or 20, "gold")
-    s:SetFont("Fonts\\MORPHEUS.TTF", size or 20, "")
-    return s
-end
+function W.Title(parent, size) return W.Text(parent, size or 20, "gold", "LEFT", true) end
 
 function W.Button(parent, label, width, onClick)
-    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    -- (Made from the game's button; the other styles put its art away.)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate, BackdropTemplate")
     b:SetSize(width, 24)
-    W.Fill(b, "raised", "edge")
-    b.text = W.Text(b, 12, "text", "CENTER")
-    b.text:SetPoint("CENTER")
-    b.text:SetText(label)
-    function b:SetLabel(text) self.text:SetText(text) end
+    b.label = W.Text(b, 12, "text", "CENTER")
+    b.label:SetPoint("CENTER")
+    b.label:SetText(label)
+    function b:SetLabel(text) self.label:SetText(text) end
+    function b:Paint()
+        local native = W.style.native
+        local lit = self.picked or (self.over and not native)
+        self:SetBackdropBorderColor(unpack(COLORS[lit and "gold" or "edge"]))
+        if self.sure then
+            self.label:Color("bad")
+        elseif native then
+            self.label:Color((self.picked or self.over) and "text" or "gold")
+        else
+            self.label:Color(self.picked and "gold" or "text")
+        end
+        if native and self.picked then self:LockHighlight() else self:UnlockHighlight() end
+    end
+    W.Skin(function(style)
+        local art = style.native and 1 or 0
+        for _, part in ipairs({ "Left", "Middle", "Right" }) do
+            if b[part] then b[part]:SetAlpha(art) end
+        end
+        local glow = b:GetHighlightTexture()
+        if glow then glow:SetAlpha(art) end
+        if style.native then
+            b:SetBackdrop(nil)
+        else
+            b:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
+            b:SetBackdropColor(unpack(COLORS.raised))
+        end
+        b:Paint()
+    end)
     -- picked: the chosen one of a row of choices.
     function b:SetPicked(on)
         self.picked = on
-        self:SetBackdropBorderColor(unpack(COLORS[on and "gold" or "edge"]))
-        self.text:SetTextColor(unpack(COLORS[on and "gold" or "text"]))
+        self:Paint()
     end
-    b:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(COLORS.gold)) end)
-    b:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(COLORS[self.picked and "gold" or "edge"])) end)
+    b:HookScript("OnEnter", function(self) self.over = true self:Paint() end)
+    b:HookScript("OnLeave", function(self) self.over = false self:Paint() end)
     b:SetScript("OnClick", onClick)
     return b
 end
@@ -72,13 +116,13 @@ function W.SureButton(parent, label, width, onSure)
         else
             b.sure = true
             b:SetLabel("Sure?")
-            b.text:SetTextColor(unpack(COLORS.bad))
+            b:Paint()
         end
     end)
     function b:Calm()
         self.sure = false
         self:SetLabel(label)
-        self.text:SetTextColor(unpack(COLORS.text))
+        self:Paint()
     end
     b:HookScript("OnLeave", function() b:Calm() end)
     b:HookScript("OnHide", function() b:Calm() end)
@@ -88,9 +132,11 @@ end
 function W.Input(parent, width, max)
     local box = CreateFrame("EditBox", nil, parent, "BackdropTemplate")
     box:SetSize(width, 26)
-    W.Fill(box, "bg", "edge")
-    box:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 13, "")
-    box:SetTextColor(unpack(COLORS.text))
+    W.Fill(box, "field", "edge")
+    W.Skin(function()
+        box:SetFont(FontFile(), 13, "")
+        box:SetTextColor(unpack(COLORS.text))
+    end)
     box:SetTextInsets(8, 8, 0, 0)
     box:SetAutoFocus(false)
     box:SetMaxBytes((max or 60) + 1)
@@ -101,15 +147,17 @@ end
 
 -- A scrolling box of text; editable: to write in, else to read.
 function W.TextArea(parent, size, max)
-    local holder = W.Panel(parent, "bg", "edge")
+    local holder = W.Panel(parent, "field", "edge")
     local scroll = CreateFrame("ScrollFrame", nil, holder)
     scroll:SetPoint("TOPLEFT", 10, -10)
     scroll:SetPoint("BOTTOMRIGHT", -10, 10)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
-    box:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size or 13, "")
-    box:SetTextColor(unpack(COLORS.text))
+    W.Skin(function()
+        box:SetFont(FontFile(), size or 13, "")
+        box:SetTextColor(unpack(COLORS.text))
+    end)
     box:SetSpacing(4)
     if max then box:SetMaxBytes(max + 1) end
     box:SetScript("OnEscapePressed", box.ClearFocus)
@@ -151,12 +199,12 @@ function W.List(parent, rowHeight, make, fill)
     list:SetClipsChildren(true)
     list:EnableMouseWheel(true)
     local track = list:CreateTexture(nil, "BACKGROUND")
-    track:SetColorTexture(unpack(COLORS.raised))
+    W.Tint(track, "raised")
     track:SetWidth(3)
     track:SetPoint("TOPRIGHT")
     track:SetPoint("BOTTOMRIGHT")
     local thumb = list:CreateTexture(nil, "ARTWORK")
-    thumb:SetColorTexture(unpack(COLORS.soft))
+    W.Tint(thumb, "soft")
     thumb:SetWidth(3)
     list.empty = W.Text(list, 13, "soft", "CENTER")
     list.empty:SetPoint("TOPLEFT", 20, -40)
@@ -205,4 +253,96 @@ function W.List(parent, rowHeight, make, fill)
     end
     list.Redraw = Draw
     return list
+end
+
+-- A tick box with its words. get and set read and change the setting.
+function W.Check(parent, label, get, set)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(22)
+    local box = W.Panel(b, "field", "edge")
+    box:SetSize(18, 18)
+    box:SetPoint("LEFT")
+    local mark = box:CreateTexture(nil, "OVERLAY")
+    mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    mark:SetSize(22, 22)
+    mark:SetPoint("CENTER")
+    local text = W.Text(b, 12, "text")
+    text:SetPoint("LEFT", 26, 0)
+    text:SetText(label)
+    b:SetWidth(26 + math.max(60, text:GetWidth()))
+    function b:Refresh() mark:SetShown(get() and true or false) end
+    b:SetScript("OnClick", function(self) set(not get()) self:Refresh() end)
+    b:Refresh()
+    return b
+end
+
+---------------------------------------------------------------------------
+-- A drop-down: a button that opens a list to pick from. One list serves all.
+---------------------------------------------------------------------------
+
+local popup
+
+local function Popup()
+    if popup then return popup end
+    local catcher = CreateFrame("Button", nil, UIParent) -- (a click anywhere else closes it)
+    catcher:SetAllPoints(UIParent)
+    catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+    catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    popup = W.Panel(catcher, "menu", "edge")
+    popup:SetFrameLevel(catcher:GetFrameLevel() + 5)
+    popup:EnableMouse(true)
+    popup.list = W.List(popup, 22, function(row)
+        row.text = W.Text(row, 12, "text")
+        row.text:SetPoint("LEFT", 8, 0)
+        row.text:SetPoint("RIGHT", -4, 0)
+        W.Fill(row, "menu")
+        row:SetScript("OnEnter", function(self) self:SetBackdropColor(unpack(COLORS.raised)) end)
+        row:SetScript("OnLeave", function(self) self:SetBackdropColor(unpack(COLORS.menu)) end)
+        row:SetScript("OnClick", function(self)
+            local pick = popup.pick
+            catcher:Hide()
+            pick(self.item.value)
+        end)
+    end, function(row, item)
+        row:SetBackdropColor(unpack(COLORS.menu))
+        row.text:SetText(item.text)
+        row.text:Color(item.value == popup.value and "gold" or "text")
+    end)
+    popup.list:SetPoint("TOPLEFT", 5, -5)
+    popup.list:SetPoint("BOTTOMRIGHT", -5, 5)
+    popup.catcher = catcher
+    catcher:SetScript("OnClick", catcher.Hide)
+    catcher:Hide()
+    return popup
+end
+function W.ClosePopup() if popup then popup.catcher:Hide() end end
+
+-- choices() gives { value, text } in order; the first is "no filter".
+function W.Dropdown(parent, width, choices, onPick)
+    local b
+    b = W.Button(parent, "", width, function()
+        local p, items = Popup(), choices()
+        p.value, p.pick = b.value, onPick
+        p:SetSize(math.max(width, 150), math.min(#items, 12) * 22 + 10)
+        p:ClearAllPoints()
+        p:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
+        p.catcher:Show()
+        p.list:SetItems(items, true)
+    end)
+    b.label:ClearAllPoints()
+    b.label:SetPoint("LEFT", 10, 0)
+    b.label:SetPoint("RIGHT", -20, 0)
+    b.label:SetJustifyH("LEFT")
+    local arrow = W.Text(b, 10, "soft", "RIGHT")
+    arrow:SetPoint("RIGHT", -8, 0)
+    arrow:SetText("v")
+    function b:SetValue(value)
+        self.value = value
+        local items = choices()
+        local text = items[1].text
+        for _, item in ipairs(items) do if item.value == value then text = item.text end end
+        self:SetLabel(text)
+        self:SetPicked(value ~= items[1].value)
+    end
+    return b
 end

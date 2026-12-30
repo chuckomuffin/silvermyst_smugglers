@@ -2,7 +2,7 @@
 ## Title: Silvermyst Smugglers
 ## Notes: Guild bank ledger, Guild Locales, Guild Log and RP Journal for the Silvermyst Smugglers.
 ## Author: Silvermyst Smugglers
-## Version: 2.1.0
+## Version: 2.2.0
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: SilvermystSmugglersDB
 ## OptionalDeps: Cinematic
@@ -12,16 +12,20 @@ Core.lua
 Store.lua
 Comm.lua
 Sync.lua
+Update.lua
 Bank.lua
 Locales.lua
 Card.lua
 GuildLog.lua
 Journal.lua
+Timeline.lua
 MapPins.xml
 MapPins.lua
+UI\Styles.lua
 UI\Widgets.lua
 UI\Main.lua
 UI\BankTab.lua
 UI\LocalesTab.lua
 UI\LogTab.lua
 UI\JournalTab.lua
+UI\OptionsTab.lua

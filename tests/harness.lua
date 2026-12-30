@@ -18,7 +18,8 @@ local function StripCodes(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r",
 local quiet = {} -- (methods whose effect the tests don't look at)
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing
     EnableMouse EnableMouseWheel SetAutoFocus SetTextInsets SetMaxBytes SetSpacing SetShadowColor SetShadowOffset
-    SetMaxLines SetTexCoord SetFrameLevel RegisterForClicks ClearFocus SetEnabled]]):gmatch("%S+") do
+    SetMaxLines SetTexCoord SetFrameLevel RegisterForClicks ClearFocus SetEnabled
+    LockHighlight UnlockHighlight HighlightText]]):gmatch("%S+") do
     quiet[name] = true
     Region[name] = function() end
 end
@@ -60,9 +61,12 @@ function Region:SetAlpha(a) self.alpha = a end
 function Region:SetColorTexture(r, g, b, a) self.fill = { r, g, b, a or 1 } end
 function Region:SetTexture(t) self.texture = t end
 function Region:SetGradient(_, a, b) self.gradient = { a, b } end
-function Region:SetBackdrop(b) self.backdrop = b end
-function Region:SetBackdropColor(r, g, b, a) self.fill = { r, g, b, a or 1 } end
-function Region:SetBackdropBorderColor(r, g, b) self.border = { r, g, b } end
+function Region:SetScale(s) self.scale = s end
+function Region:GetHighlightTexture() return self.glow end
+-- (As in the game: no backdrop, no colors.)
+function Region:SetBackdrop(b) self.backdrop, self.fill, self.border = b, nil, nil end
+function Region:SetBackdropColor(r, g, b, a) if self.backdrop then self.fill = { r, g, b, a or 1 } end end
+function Region:SetBackdropBorderColor(r, g, b) if self.backdrop then self.border = { r, g, b } end end
 function Region:SetThickness(t) self.thickness = t end
 function Region:SetStartPoint(_, rel, x, y) self.from = { rel, x, y } end
 function Region:SetEndPoint(_, rel, x, y) self.to = { rel, x, y } end
@@ -240,7 +244,29 @@ function Client:Env()
     c.env, env._G = env, env
     env.UIParent = New(c, "Frame", nil)
     env.UIParent.screen, env.UIParent.w, env.UIParent.h = true, 1280, 760
-    env.CreateFrame = function(kind, name, parent) return New(c, kind, parent, name) end
+    env.CreateFrame = function(kind, name, parent, template)
+        local f = New(c, kind, parent, name)
+        for t in (template or ""):gmatch("[^, ]+") do
+            if t == "UIPanelButtonTemplate" then
+                f.Left, f.Middle, f.Right, f.glow = f:CreateTexture(), f:CreateTexture(), f:CreateTexture(), f:CreateTexture()
+                f.panelButton = true
+            elseif t == "ButtonFrameTemplate" then
+                f.window, f.Inset, f.CloseButton = true, New(c, "Frame", f), New(c, "Button", f)
+                f.SetTitle = function(_, text) f.title = text end
+            else
+                assert(t == "BackdropTemplate", "unknown template " .. t)
+            end
+        end
+        return f
+    end
+    env.ButtonFrameTemplate_HidePortrait, env.ButtonFrameTemplate_HideButtonBar = function() end, function() end
+    env.UnitClass = function() return "Shaman", "SHAMAN", 7 end
+    env.RAID_CLASS_COLORS = { SHAMAN = { r = 0, g = 0.44, b = 0.87 } }
+    env.ERR_GUILD_JOIN_S = "%s has joined the guild."
+    env.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) c.category = { frame, name } return c.category, {} end,
+        RegisterAddOnCategory = function(category) assert(category == c.category) end,
+    }
     env.Mixin = function(t, ...) for _, m in ipairs({ ... }) do for k, v in pairs(m) do t[k] = v end end return t end
     env.CreateFromMixins = function(...) return env.Mixin({}, ...) end
     env.CreateColor = function(...) return { ... } end
@@ -249,8 +275,8 @@ function Client:Env()
     env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) table.insert(c.chat, m) end }
     env.UISpecialFrames, env.SlashCmdList, env.tinsert = {}, {}, table.insert
     env.geterrorhandler = function() return function(e) error(e, 0) end end
-    env.time = function() return math.floor(c.clock) end
-    env.GetServerTime = env.time
+    env.time = function(t) return t and os.time(t) or math.floor(c.clock) end
+    env.GetServerTime = function() return math.floor(c.clock) end
     env.GetTime = function() return c.clock - H.START end
     env.date = os.date
     env.GetBuildInfo = function() return "1.60.1", "71139", "Dec 9 2026", 16001 end
@@ -271,7 +297,7 @@ function Client:Env()
     env.IsGuildLeader = function() return false end
     env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end }
     env.GetNumGuildMembers = function() return #c.opts.roster end
-    env.GetGuildRosterInfo = function(i) return c.opts.roster[i] .. "-" end -- (as seen in game: a bare dash)
+    env.GetGuildRosterInfo = function(i) return c.opts.roster[i] .. "-", "Deckhand", 5, (c.levels or {})[c.opts.roster[i]] or 30 end -- (as seen in game: a bare dash)
     env.GetNumGroupMembers = function() return #c.group > 0 and #c.group + 1 or 0 end
     env.IsInRaid = function() return false end
     env.UnitName = function(unit)

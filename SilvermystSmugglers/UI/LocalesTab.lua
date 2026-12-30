@@ -49,7 +49,7 @@ local function BuildForm(page)
         b:SetPoint("TOPLEFT", 16 + ((i - 1) % 12) * 38, -222 - math.floor((i - 1) / 12) * 38)
         b.name = name
         b.ring = b:CreateTexture(nil, "BACKGROUND")
-        b.ring:SetColorTexture(unpack(COLORS.gold))
+        W.Tint(b.ring, "gold")
         b.ring:SetPoint("TOPLEFT", -2, 2)
         b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
         local t = b:CreateTexture(nil, "ARTWORK")

@@ -5,6 +5,8 @@ exclude_files = { ".github" }
 files["tests"] = { globals = { "loadfile" } }
 globals = { "SilvermystSmugglersDB", "SilvermystLocalePinMixin", "SLASH_SILVERMYSTSMUGGLERS1", "SLASH_SILVERMYSTSMUGGLERS2", "SlashCmdList" }
 read_globals = {
+    "ButtonFrameTemplate_HideButtonBar", "ButtonFrameTemplate_HidePortrait", "ERR_GUILD_JOIN_S", "HideUIPanel",
+    "RAID_CLASS_COLORS", "Settings", "SettingsPanel", "UnitClass",
     "AddonCompartmentFrame", "BackdropTemplateMixin", "C_AddOns", "C_ChatInfo", "C_GuildInfo", "C_Map", "C_QuestLog", "C_Timer",
     "CanEditOfficerNote", "CinematicDB", "CreateColor", "CreateFrame", "CreateFromMixins", "CreateVector2D", "DEFAULT_CHAT_FRAME",
     "Enum", "FadingFrame_Show", "GameTooltip", "GetBuildInfo", "GetCursorPosition", "GetGuildBankMoney",

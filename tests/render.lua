@@ -27,6 +27,8 @@ local function Draw(root, height)
         if r.kind == "Texture" then
             if r.gradient then
                 Box(r, ("background:linear-gradient(90deg,%s,%s)"):format(Css(r.gradient[1]), Css(r.gradient[2])))
+            elseif r.texture and r.texture:find("UI-CheckBox-Check", 1, true) then
+                Box(r, "color:#ffd100;font-size:18px;line-height:22px;text-align:center", "&#10004;")
             elseif r.texture then
                 local h = 0
                 for i = 1, #r.texture do h = (h * 31 + r.texture:byte(i)) % 360 end
@@ -44,12 +46,21 @@ local function Draw(root, height)
             Box(r, ("color:%s;font-size:%dpx;line-height:1.3;text-align:%s;white-space:%s;overflow:%s;%s"):format(
                 Css(r.color or { 1, 1, 1 }), r.fontSize or 12, just, (r.wrap or r.multi) and "normal" or "nowrap",
                 r.w and not r.wrap and not r.multi and "hidden" or "visible", r.kind == "EditBox" and not r.multi and "padding:4px 8px" or ""), Html(r:GetText()))
+        elseif r.window then -- (stand-ins for the client's own art)
+            Box(r, "background:linear-gradient(#2a221b,#1d1712);border:3px solid #8d7a5c;border-radius:5px;box-sizing:border-box")
+            Box(r, "height:24px;background:linear-gradient(#4a3a2a,#2c2219);color:#ffd100;font-size:13px;line-height:24px;text-align:center", r.title)
+            r.CloseButton:SetSize(22, 22) r.CloseButton:SetPoint("TOPRIGHT", -2, -1)
+            Box(r.CloseButton, "background:#7a1712;border:1px solid #c9a35a;color:#ffd100;text-align:center;line-height:18px;box-sizing:border-box", "x")
+            Box(r.Inset, "background:rgba(0,0,0,.35);border:1px solid #6b5c46;box-sizing:border-box")
+        elseif r.panelButton and r.Left.alpha == 1 then
+            Box(r, "background:linear-gradient(" .. (r.picked and "#b3261b,#7a1510" or "#7d1a13,#4a0d09")
+                .. ");border:1px solid #a98b52;border-radius:4px;box-sizing:border-box")
         elseif r.fill then
             Box(r, ("background:%s;%s;box-sizing:border-box%s"):format(Css(r.fill), r.border and ("border:1px solid " .. Css(r.border)) or "", alpha))
         end
         local order = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4 }
         local kids = {}
-        for i, c in ipairs(r.children) do kids[i] = { c, order[c.layer] or (c.kind:find("^[FEBS]") and c.kind ~= "FontString" and 5 or 3), i } end
+        for i, c in ipairs(r.children) do kids[i] = { c, c.window and 0 or order[c.layer] or (c.kind:find("^[FEBS]") and c.kind ~= "FontString" and 5 or 3), i } end
         table.sort(kids, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[3] < b[3] end)
         for _, k in ipairs(kids) do Paint(k[1]) end
         if r.child then Paint(r.child) end
@@ -97,6 +108,10 @@ c.ns.Journal:Save(nil, "Low tide", "The tide was out and the lamps were lit when
     .. "Neither of us said a word about it until the rowers were gone, and then we both reached for the same lid.")
 c.ns.Journal:Save(nil, "A letter I did not send", "You asked where the money comes from.")
 
+c.ns.Timeline:Save(nil, "The guild charter was signed", "2026-11-04", "Eleven signatures, one of them legible.")
+c.ns.Store:Put("event", "l1", { author = "Lil Glen", kind = "l", title = "Lil Glen reached level 60", desc = "", icon = "", time = now - 9 * DAY })
+c.ns.Store:Put("event", "j1", { author = "Rex Ironsight", kind = "j", title = "Rex Ironsight joined the guild", desc = "", icon = "", time = now - 40 * DAY })
+
 local function Page(name, root, note)
     for _, f in ipairs(c.frames) do if f.scripts.OnSizeChanged and f:Rect() and f.shown then f:Run("OnSizeChanged", f:GetWidth(), f:GetHeight()) end end
     local f = assert(io.open(out .. "/" .. name .. ".html", "w"))
@@ -105,20 +120,32 @@ local function Page(name, root, note)
     f:close()
 end
 local UI = c.ns.UI
-c.ns.UI:Open(1)
-for i, name in ipairs({ "bank", "locales", "log", "journal" }) do
-    UI:Open(i)
-    if i == 2 then UI:ShowLocale(hold) end
-    net:Advance(1)
-    UI:Open(i)
-    Page(name, c.env.SilvermystSmugglersWindow)
+local Seen
+function Seen(f) return not f or f.shown and Seen(f.parent) end
+local function Click(label)
+    for _, f in ipairs(c.frames) do if f.scripts.OnClick and f.label and f.label.text == label and Seen(f) then f:Click() return end end
 end
-UI:Open(1)
-for _, f in ipairs(c.frames) do if f.scripts.OnClick and f.children[1] and f.children[1].text == "By member" then f:Click() end end
-Page("members", c.env.SilvermystSmugglersWindow)
-UI:EditLocale(hold)
-Page("locale-form", c.env.SilvermystSmugglersWindow)
-c.env.SilvermystSmugglersWindow:Hide()
-c.ns.Card:ShowOwn(c.ns.Store:Get("locale", hold))
-c.env.SilvermystLocaleCard.alpha = 1
-Page("card", c.env.SilvermystLocaleCard)
+for _, style in ipairs(c.ns.Widgets.STYLES) do
+    c.ns.db.settings.style = style.id
+    c.ns.Widgets.SetStyle(style.id)
+    for i, name in ipairs({ "bank", "locales", "log", "journal", "options" }) do
+        UI:Open(i)
+        if i == 2 then UI:ShowLocale(hold) end
+        if i == 3 then Click("All entries") end
+        net:Advance(1)
+        UI:Open(i)
+        Page(style.id .. "-" .. name, c.env.SilvermystSmugglersWindow)
+    end
+    UI:ShowTimeline()
+    net:Advance(1)
+    Page(style.id .. "-timeline", c.env.SilvermystSmugglersWindow)
+    Click("Add an event")
+    Page(style.id .. "-event-form", c.env.SilvermystSmugglersWindow)
+    Click("Cancel")
+    UI:EditLocale(hold)
+    Page(style.id .. "-locale-form", c.env.SilvermystSmugglersWindow)
+    c.env.SilvermystSmugglersWindow:Hide()
+    c.ns.Card:ShowOwn(c.ns.Store:Get("locale", hold))
+    c.env.SilvermystLocaleCard.alpha = 1
+    Page(style.id .. "-card", c.env.SilvermystLocaleCard)
+end

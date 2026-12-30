@@ -47,7 +47,7 @@ function Journal:Delete(key)
 end
 
 ns:Listen("journal", function(_, rec, remote, isNew)
-    if remote and isNew and rec.deleted ~= 1 and ns.db.settings.announce and Util.Now() - rec.ver < 60 then
+    if remote and isNew and rec.deleted ~= 1 and ns.db.settings.sayJournal and Util.Now() - rec.ver < 60 then
         ns:Print(rec.author .. " wrote in the journal: " .. rec.title)
     end
 end)

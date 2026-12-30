@@ -5,9 +5,11 @@ A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On c
 - **Guild Bank**: the balance over time as a graph, and deposits and withdrawals by month, by year, by guild member and in all.
 - **Guild Locales**: places any member can mark on the map, with a name, description, icon and size.
 - **Locale cards**: a card on screen as you walk into a Locale. With the Cinematic addon on, it is Cinematic's own card.
-- **Guild Log**: written whenever two or more members are grouped and finish a quest, dungeon or raid.
+- **Guild Log**: written whenever two or more members are grouped and finish a quest, dungeon or raid. Filter it by kind, member, time and place, or search it.
+- **Timeline**: the guild's major events, most of them found by the addon, and any that members add.
 - **RP Journal**: first-person entries that everyone can read.
 - **Syncing**: copies of the addon keep each other up to date in game. There is nothing else to run.
+- **Options**: four visual styles, window size, Locale cards, and what is announced in chat.
 
 ## Install
 
@@ -19,13 +21,13 @@ Copy the `SilvermystSmugglers` folder into `World of Warcraft/_forever_/Interfac
 
 | Command | Does |
 | --- | --- |
-| `/sms bank`, `locales`, `log`, `journal` | Opens that tab |
+| `/sms bank`, `locales`, `log`, `timeline`, `journal`, `options` | Opens that screen |
 | `/sms mark` | Marks a Locale where you stand |
 | `/sms sync` | Syncs now |
 | `/sms card` | Shows a Locale's card, to see how it looks |
 | `/sms cards auto`, `own`, `off` | Cinematic's card when it can, always ours, or none |
 | `/sms pins` | Locale pins on the world map, on or off |
-| `/sms quiet` | Chat notices, on or off |
+| `/sms quiet` | Chat notices about new entries, on or off |
 | `/sms status` | What to paste when something looks wrong |
 
 To mark a place you aren't standing in, open the world map, press **Mark Locale** at the bottom left, and click the spot.
@@ -40,6 +42,12 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 
 **Guild Log.** At least one grouped member needs the addon. A dungeon or raid is written when its last boss falls. Where the last boss isn't known to the addon, it is written about ten minutes after you leave, as "fought through" with the bosses defeated.
 
+**Timeline.** The addon works out first clears, first raid boss kills, guild bank gold milestones, and round numbers of quests, dungeons and raids done together from the shared records. It also notes members reaching level 60 and new members, when somebody with the addon is online to see it. Members who were already 60 when the records begin aren't listed. Anyone can add an event with a day of its own; its writer can change it, and its writer or an officer can remove it.
+
+**Visual styles.** WoW Forever, the default, is built from the game's own window and button art. The others are Moonlit Harbor (dark blue), Captain's Chart (ink on paper) and Class Colors (charcoal with your class's color). Changing style takes effect at once.
+
+**New versions.** Addons can't check anything online. Each copy says its version when it syncs, so you hear of a newer one once a guildmate who has it is online with you. Version 2.1 and older can't show these notices.
+
 **Locales** can't be marked inside dungeons and raids, where the game doesn't tell addons where you are. The same Locale's card waits ten minutes before it shows again.
 
 **Cinematic** has no way in for other addons, so a Locale is shown through the game's own zone text, which Cinematic turns into its Subzone card. Its Card Vision, Zone and Subzone cards need to be on; otherwise our card shows. Cinematic leaves 10 seconds between place cards, so a Locale entered together with a new subzone gets its card after that. Lower that gap in Cinematic's Zone card settings to see it sooner. The Locale's icon only shows on our own card.
@@ -48,4 +56,6 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 
     lua5.1 tests/run.lua              # the tests, on a stand-in for the game client
     luacheck SilvermystSmugglers
-    lua5.1 tests/render.lua <folder>  # draws each screen as a web page
+    lua5.1 tests/render.lua <folder>  # draws each screen in each style as a web page (the game's art is a stand-in)
+
+For a release, raise the version in both `SilvermystSmugglers.toc` and `Core.lua`; update notices compare it.

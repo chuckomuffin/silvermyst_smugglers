@@ -3,7 +3,6 @@
 
 local _, ns = ...
 local W, Util, Bank = ns.Widgets, ns.Util, ns.Bank
-local COLORS = W.COLORS
 
 local DAY = 86400
 local RANGES = { { "30 days", 30 }, { "90 days", 90 }, { "1 year", 365 }, { "All", nil } }
@@ -49,13 +48,13 @@ local function BuildPlot(parent)
     plot.line, plot.noLines = Pool(function()
         local l = plot:CreateLine(nil, "ARTWORK")
         l:SetThickness(2)
-        l:SetColorTexture(unpack(COLORS.gold))
+        W.Tint(l, "gold")
         return l
     end)
     plot.rule, plot.noRules = Pool(function()
         local t = plot:CreateTexture(nil, "BORDER")
         t:SetHeight(1)
-        t:SetColorTexture(COLORS.edge[1], COLORS.edge[2], COLORS.edge[3], 0.7)
+        W.Tint(t, "edge", 0.6)
         return t
     end)
     plot.label, plot.noLabels = Pool(function() return W.Text(plot, 11, "soft") end)
@@ -63,11 +62,11 @@ local function BuildPlot(parent)
     plot.message:SetPoint("CENTER")
     plot.hair = plot:CreateTexture(nil, "OVERLAY")
     plot.hair:SetWidth(1)
-    plot.hair:SetColorTexture(COLORS.soft[1], COLORS.soft[2], COLORS.soft[3], 0.8)
+    W.Tint(plot.hair, "soft", 0.8)
     plot.hair:Hide()
     plot.dot = plot:CreateTexture(nil, "OVERLAY", nil, 2)
     plot.dot:SetSize(8, 8)
-    plot.dot:SetColorTexture(unpack(COLORS.text))
+    W.Tint(plot.dot, "text")
     plot.dot:Hide()
     plot:EnableMouse(true)
     plot:SetScript("OnLeave", function()
@@ -96,7 +95,7 @@ local function BuildPlot(parent)
         else
             GameTooltip:SetPoint("TOPLEFT", plot, "TOPLEFT", spot.x + 10, -TOP)
         end
-        GameTooltip:SetText(Util.Money(spot.money), 1, 1, 1)
+        GameTooltip:SetText(Util.Money(spot.money, false, true), 1, 1, 1)
         GameTooltip:AddLine(date("%b %d, %Y  %H:%M", spot.time), 0.6, 0.67, 0.71)
         if spot.worked then
             GameTooltip:AddLine("Worked out from the money log", 0.6, 0.67, 0.71)
@@ -329,13 +328,13 @@ local function Build(parent)
             c[1]:SetText(item.name)
             c[2]:SetText(Bank.KIND_NAMES[item.kind])
             c[3]:SetText((item.kind == "d" and "+ " or "- ") .. Util.Money(item.amount))
-            c[3]:SetTextColor(unpack(COLORS[item.kind == "d" and "into" or "out"]))
+            c[3]:Color(item.kind == "d" and "into" or "out")
             c[4]:SetText(date("%b %d, %Y  %H:00", item.lo))
         else
             c[1]:SetText(item.label)
             c[2]:SetText(Util.Money(item.into))
             c[3]:SetText(Util.Money(item.out))
-            c[3]:SetTextColor(unpack(COLORS.text))
+            c[3]:Color("text")
             c[4]:SetText(Util.Money(item.into - item.out))
         end
     end)

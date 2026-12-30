@@ -6,7 +6,7 @@ local W = ns.Widgets
 local UI = { tabs = {} }
 ns.UI = UI
 
-local TABS = { "Guild Bank", "Locales", "Guild Log", "RP Journal" }
+local TABS = { "Guild Bank", "Locales", "Guild Log", "RP Journal", "Options" }
 local window, current
 
 -- Each tab's file adds itself: build(page) makes it, refresh() fills it, and
@@ -31,6 +31,7 @@ local function Build()
     window:SetScript("OnDragStart", window.StartMoving)
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
     W.Fill(window, "bg", "edge")
+    window:SetScale(ns.db.settings.scale)
     tinsert(UISpecialFrames, "SilvermystSmugglersWindow")
 
     local title = W.Title(window, 24)
@@ -38,17 +39,54 @@ local function Build()
     title:SetText("Silvermyst Smugglers")
     local close = W.Button(window, "Close", 60, function() window:Hide() end)
     close:SetPoint("TOPRIGHT", -16, -14)
+    -- "Version 2.3.0 is out": at the tabs' right end.
+    window.news = W.Button(window, "", 170, function() UI:Open(5) end)
 
     window.buttons, window.pages = {}, {}
     for i, name in ipairs(TABS) do
         local b = W.Button(window, name, 120, function() UI:Open(i) end)
-        b:SetPoint("TOPLEFT", 20 + (i - 1) * 126, -50)
+        b:SetFrameLevel(window:GetFrameLevel() + 10) -- (above the game's window art, below)
         window.buttons[i] = b
     end
+    window.news:SetFrameLevel(window:GetFrameLevel() + 10)
     window.notice = W.Text(window, 13, "soft", "CENTER")
     window.notice:SetPoint("CENTER")
     window.notice:SetText("This window works on characters in the guild " .. ns.GUILD .. ".")
+    -- The game's look: its own window frame behind everything, with its title
+    -- bar and close button in place of ours.
+    local chrome
+    W.Skin(function(style)
+        if style.native and not chrome then
+            chrome = CreateFrame("Frame", nil, window, "ButtonFrameTemplate")
+            chrome:SetAllPoints(window)
+            chrome:SetFrameLevel(window:GetFrameLevel())
+            chrome:EnableMouse(false)
+            if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(chrome) end
+            if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(chrome) end
+            if chrome.SetTitle then chrome:SetTitle("Silvermyst Smugglers") end
+            if chrome.CloseButton then chrome.CloseButton:SetScript("OnClick", function() window:Hide() end) end
+            if chrome.Inset then
+                chrome.Inset:ClearAllPoints()
+                chrome.Inset:SetPoint("TOPLEFT", 10, style.pageTop + 8)
+                chrome.Inset:SetPoint("BOTTOMRIGHT", -10, 10)
+            end
+        end
+        if chrome then chrome:SetShown(style.native) end
+        title:SetShown(not style.native)
+        close:SetShown(not style.native)
+        if style.native then window:SetBackdrop(nil) end
+        local top = style.tabsTop or -50
+        for i, b in ipairs(window.buttons) do b:SetPoint("TOPLEFT", 20 + (i - 1) * 126, top) end
+        window.news:SetPoint("TOPRIGHT", -20, top)
+        for _, page in pairs(window.pages) do page:SetPoint("TOPLEFT", 20, style.pageTop or -86) end
+    end)
+    window:HookScript("OnHide", W.ClosePopup)
     window:Hide()
+end
+
+function UI:SetScale(scale)
+    ns.db.settings.scale = scale
+    if window then window:SetScale(scale) end
 end
 
 function UI:Open(index)
@@ -62,11 +100,15 @@ function UI:Open(index)
     end
     if active and not window.pages[current] then
         local page = CreateFrame("Frame", nil, window)
-        page:SetPoint("TOPLEFT", 20, -86)
+        page:SetPoint("TOPLEFT", 20, W.style.pageTop or -86)
         page:SetPoint("BOTTOMRIGHT", -20, 18)
+        page:SetFrameLevel(window:GetFrameLevel() + 10)
         window.pages[current] = page
         self.tabs[current].build(page)
     end
+    local newest = ns.Update:Available()
+    window.news:SetShown(newest ~= nil)
+    if newest then window.news:SetLabel("Version " .. newest .. " is out") end
     window:Show()
     if active then self.tabs[current].refresh() end
 end
@@ -74,6 +116,8 @@ end
 function UI:Toggle()
     if window and window:IsShown() then window:Hide() else self:Open() end
 end
+
+ns:Listen("version", function() if window and window:IsShown() then UI:Open() end end)
 
 local due = {}
 -- (Many records can arrive at once: one redraw for all of them.)

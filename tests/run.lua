@@ -500,19 +500,203 @@ test("every tab opens, empty and full, and every command answers", function()
     local net = H.Network()
     local bank = { money = 1234567, log = { { "deposit", "Lil Glen", 100000, H.START - 5 * HOUR } } }
     local a = Player(net, 1, { bank = bank, unknownEvents = { GUILDBANKFRAME_OPENED = true } }):Login()
-    for i = 1, 4 do a.ns.UI:Open(i) net:Advance(1) end
+    for i = 1, 5 do a.ns.UI:Open(i) net:Advance(1) end
     a:OpenBank() net:Advance(4)
     a.ns.Locales:Save(nil, { map = 1, x = 0.2, y = 0.2, name = "Cove" })
     a.ns.Journal:Save(nil, "One", LONG)
-    for i = 1, 4 do a.ns.UI:Open(i) net:Advance(1) end
+    for i = 1, 5 do a.ns.UI:Open(i) net:Advance(1) end
     a:Slash("mark")
     a.ns.UI:ShowLocale(a.ns.Locales:List()[1].key)
-    a:Slash("status") a:Slash("help") a:Slash("pins") a:Slash("quiet") a:Slash("cards own") a:Slash("sync") a:Slash("card")
+    a:Slash("timeline") a:Slash("options") a:Slash("status") a:Slash("help") a:Slash("pins") a:Slash("quiet") a:Slash("cards own") a:Slash("sync") a:Slash("card")
     check(a:Said("Guild bank: read"), "status")
     a:Slash("") check(not a.env.SilvermystSmugglersWindow:IsShown(), "closes")
     local x = Player(net, 5, { guild = false }):Login()
     x:Slash("") x:Slash("mark") x:Slash("sync")
     check(x:Said("Only characters in"), "says why")
+end)
+
+test("every style repaints an open window and keeps what's being written", function()
+    local net = H.Network()
+    local a = Player(net, 1):Login()
+    same(a.ns.Widgets.style.id, "forever", "the default")
+    a.ns.UI:Open(4) a.ns.UI:Open(3) a.ns.UI:ShowTimeline() a.ns.UI:Open(5)
+    a.ns.UI:EditLocale(nil, { map = 1, x = 0.5, y = 0.5 })
+    local box
+    for _, f in ipairs(a.frames) do if f.kind == "EditBox" and f:GetText() == "" then box = box or f end end
+    box:SetText("half a name")
+    local seen = {}
+    for _, style in ipairs(a.ns.Widgets.STYLES) do
+        a.ns.Widgets.SetStyle(style.id)
+        seen[table.concat(box.color, ",")] = true
+        same(a.env.SilvermystSmugglersWindow.fill == nil, style.native or false, style.id .. " window")
+        for i = 1, 5 do a.ns.UI:Open(i) end
+    end
+    same(box:GetText(), "half a name", "kept")
+    check(Count(seen) >= 3, "texts recolored")
+    a.ns.Widgets.SetStyle("nonsense") same(a.ns.Widgets.style.id, "forever", "unknown falls back")
+    -- Text must be readable on everything it is written on.
+    local function Lum(c)
+        local v = {}
+        for i = 1, 3 do v[i] = c[i] <= 0.03928 and c[i] / 12.92 or ((c[i] + 0.055) / 1.055) ^ 2.4 end
+        return 0.2126 * v[1] + 0.7152 * v[2] + 0.0722 * v[3]
+    end
+    for _, style in ipairs(a.ns.Widgets.STYLES) do
+        a.ns.Widgets.SetStyle(style.id)
+        local C = a.ns.Widgets.COLORS
+        for _, ink in ipairs({ "text", "soft", "gold", "into", "out", "bad" }) do
+            for _, paper in ipairs({ "bg", "panel", "field", "menu", "raised" }) do
+                local p, k = C[paper], C[paper][4] or 1
+                local x = Lum({ p[1] * k + C.bg[1] * (1 - k), p[2] * k + C.bg[2] * (1 - k), p[3] * k + C.bg[3] * (1 - k) })
+                local y = Lum(C[ink])
+                local ratio = (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
+                check(ratio >= 4.5, ("%s: %s on %s is %.1f"):format(style.id, ink, paper, ratio))
+            end
+        end
+    end
+end)
+
+test("options are saved, and the old notice switch carries over", function()
+    local net = H.Network()
+    local a = Player(net, 1, { db = { settings = { announce = false } } }):Login()
+    local s = a.ns.db.settings
+    check(not s.sayLocale and not s.sayLog and s.sayEvent and s.announce == nil, "carried over")
+    a.ns.UI:Open(5)
+    local function Click(label)
+        for _, f in ipairs(a.frames) do if f.label and f.label.text == label then f:Click() return end end
+        error("no button " .. label)
+    end
+    Click("115%") Click("12 s") Click("Our own")
+    same(s.scale, 1.15, "size") same(a.env.SilvermystSmugglersWindow.scale, 1.15, "applied")
+    same(s.cardSeconds, 12, "card") same(s.cards, "own", "cards")
+    s.style = "parchment"
+    local b = Back(a)
+    same(b.ns.Widgets.style.id, "parchment", "style after a login")
+    check(b.category, "listed in the game's options")
+end)
+
+local function Did(c, kind, title, zone, members, detail, ago, done)
+    c.ns.Store:Put("log", c.ns.Store:NewKey(), { author = members:match("^[^,]+"), kind = kind, ref = 1, title = title, zone = zone,
+        time = c.ns.Util.Now() - ago, members = members, detail = detail, done = done and 1 or 0 }, true)
+end
+
+test("the log is filtered by every filter at once", function()
+    local a = Player(H.Network(), 1):Login()
+    Did(a, "q", "Red Bandanas", "Westfall", "Lil Glen,Rex Ironsight", "", 100)
+    Did(a, "q", "Wolves [100%]", "Elwynn Forest", "Lil Glen,Brother Bonky", "", 40 * 86400)
+    Did(a, "d", "Deadmines", "Deadmines", "Lil Glen,Brother Bonky", "Sneed, Mr. Smite", 3 * 86400, true)
+    local function N(want) return #a.ns.Log:Filter(want) end
+    same(N({}), 3, "all") same(N({ kind = "q" }), 2, "kind") same(N({ member = "Rex Ironsight" }), 1, "member")
+    same(N({ member = "Rex" }), 0, "whole names only") same(N({ zone = "Westfall" }), 1, "place")
+    same(N({ since = a.ns.Util.Now() - 7 * 86400 }), 2, "time") same(N({ text = "SMITE" }), 1, "boss")
+    same(N({ text = "[100%" }), 1, "signs are plain text") same(N({ text = "bonky" }), 2, "name in search")
+    same(N({ kind = "q", member = "Brother Bonky", text = "wol" }), 1, "together")
+    local people, places = a.ns.Log:Names()
+    same(#people, 3, "people") same(#places, 3, "places")
+    -- By hand, through the window.
+    a.ns.UI:Open(3)
+    local function Button(label)
+        for _, f in ipairs(a.frames) do if f.label and f.label.text == label then return f end end
+    end
+    Button("Any member"):Click()
+    local row
+    for _, f in ipairs(a.frames) do if f.item and f.item.value == "Rex Ironsight" then row = f end end
+    row:Click()
+    check(Button("Rex Ironsight"), "picked") check(Button("Clear"):IsShown(), "can be cleared")
+    Button("Clear"):Click()
+    check(Button("Any member") and not Button("Clear"):IsShown(), "cleared")
+end)
+
+test("the Timeline finds firsts and milestones", function()
+    local net = H.Network()
+    local a = Player(net, 1):Login()
+    Did(a, "d", "Deadmines", "Deadmines", "Lil Glen,Brother Bonky", "Sneed", 5000, true)
+    Did(a, "d", "Deadmines", "Deadmines", "Lil Glen,Rex Ironsight", "Sneed", 4000, true)
+    Did(a, "d", "Stockade", "Stockade", "Lil Glen,Rex Ironsight", "", 3900, false)
+    Did(a, "r", "Hyjal", "Hyjal", "Lil Glen,Rex Ironsight", "Bandalar, a boss", 3000, false)
+    Did(a, "r", "Hyjal", "Hyjal", "Lil Glen,Rex Ironsight", "Bandalar, Gloom", 2000, false)
+    for i = 1, 50 do Did(a, "q", "Q" .. i, "Westfall", "Lil Glen,Rex Ironsight", "", 1000 - i) end
+    a.ns.Store:Put("bal", "x1", { money = 900000, by = "Lil Glen" })
+    net:Advance(3700, 1)
+    a.ns.Store:Put("bal", "x2", { money = 6000000, by = "Lil Glen" })
+    net:Advance(3700, 1)
+    a.ns.Store:Put("bal", "x3", { money = 900000, by = "Lil Glen" })
+    net:Advance(3700, 1)
+    a.ns.Store:Put("bal", "x4", { money = 6000000, by = "Lil Glen" })
+    local have, n = {}, 0
+    for _, e in ipairs(a.ns.Timeline:Events()) do have[e.title] = e n = n + 1 end
+    check(have["First clear of Deadmines"] and have["First clear of Deadmines"].desc:find("Bonky"), "first clear, by the first")
+    check(have["First kill in Hyjal"], "boss") check(have["50 quests finished together"], "quests")
+    check(have["The guild bank reached 500 gold"], "gold, once")
+    same(n, 5, "nothing more")
+end)
+
+test("events: level 60 and joining are kept once, written ones by their writer", function()
+    local net = H.Network()
+    local a, b, o = Player(net, 1), Player(net, 2), Player(net, 3, { officer = true })
+    for _, c in ipairs({ a, b, o }) do c.levels = { ["Lil Glen"] = 59, ["Rex Ironsight"] = 60 } c:Login() c:Fire("GUILD_ROSTER_UPDATE") end
+    net:Advance(20)
+    for _, c in ipairs({ a, b, o }) do
+        c.levels["Lil Glen"] = 60
+        c:Fire("GUILD_ROSTER_UPDATE")
+        c:Fire("CHAT_MSG_SYSTEM", "Lil Glen has joined the guild.")
+        c:Fire("CHAT_MSG_SYSTEM", c.env.SECRET)
+    end
+    net:Advance(150)
+    same(#a.ns.Timeline:Events(), 2, "both, once") check(Alike(a, b) and Alike(a, o), "same everywhere")
+    local T = a.ns.Timeline
+    check(not T:Save(nil, "", "", ""), "needs words") check(not T:Save(nil, "x", "2026-02-30", ""), "no such day")
+    check(not T:Save(nil, "x", "2099-01-01", ""), "not yet") check(not T:Save(nil, "x", "tuesday", ""), "not a day")
+    local key = T:Save(nil, "Founded", "2026-11-04", "At the\ndocks")
+    net:Advance(5)
+    local rec = b.ns.Store:Get("event", key)
+    same(os.date("%Y-%m-%d", rec.time), "2026-11-04", "the day") check(b:Said("added to the Timeline: Founded"), "told")
+    check(not b.ns.Timeline:Save(key, "Mine now", "", ""), "not another's") check(not b.ns.Timeline:Delete(key), "nor removed")
+    a.ns.UI:ShowTimeline() net:Advance(1)
+    check(o.ns.Timeline:Delete(key), "an officer may") net:Advance(5)
+    same(#a.ns.Timeline:Events(), 2, "gone")
+end)
+
+test("a newer version is noticed, both ways, once", function()
+    local net = H.Network()
+    local a, b, d = Player(net, 1), Player(net, 2), Player(net, 4)
+    a:Login() b:Login() d:Login()
+    b.ns.VERSION, d.ns.VERSION = "2.10.0", "2.10.0"
+    net:Advance(40)
+    same(a.ns.Update:Available(), "2.10.0", "seen (10 is more than 2)")
+    check(not b.ns.Update:Available(), "not the other way")
+    local told = 0
+    a.ns.Sync:Hello(true) net:Advance(20) b.ns.Sync:Hello(true) net:Advance(20)
+    for _, line in ipairs(a.chat) do if line:find("2.10.0 is out", 1, true) then told = told + 1 end end
+    same(told, 1, "told once")
+    a.ns.UI:Open(5) a.ns.UI:Open(1)
+    for _, bad in ipairs({ "9", "9.9", "9.9.9x", "99999.0.0", "|cff.1.1", "" }) do a.ns.Update:Heard(bad, "x") end
+    same(a.ns.Update:Available(), "2.10.0", "nonsense ignored")
+    local later = Back(a) net:Advance(20)
+    check(later:Said("2.10.0 is out"), "reminded at the next login")
+    later.opts.db = later.env.SilvermystSmugglersDB
+end)
+
+test("copies from before the Timeline still sync, and don't chatter over it", function()
+    local net = H.Network()
+    local a, b = Player(net, 1), Player(net, 2)
+    a:Login() b:Login()
+    -- b as version 2.1: no version, no event store, reads only three fields.
+    b.ns.VERSION = nil
+    b.ns.Store.ORDER, b.ns.Store.SCHEMA.event = { "locale", "log", "journal", "tx", "bal" }, nil
+    local real = b.ns.Sync.OnText
+    b.ns.Sync.OnText = function(self, text, ...)
+        if text:sub(1, 1) == "U" then return end
+        if text:sub(1, 1) == "H" then text = table.concat(b.ns.Util.Split(text, "\1"), "\1", 1, 4) end
+        return real(self, text, ...)
+    end
+    b.ns.Sync.Hello = function() local h = {} for i, s in ipairs(b.ns.Store.ORDER) do h[i] = b.ns.Util.Hex(b.ns.Store:Digest(s)) end
+        b.ns.Comm:Send(table.concat({ "H", "1", table.concat(h, "\2"), "" }, "\1"), "GUILD") end
+    a.ns.Timeline:Save(nil, "Founded", "", "") b.ns.Journal:Save(nil, "Old", "words")
+    net:Advance(60)
+    same(Count(a.ns.Store:All("journal")), 1, "the entry came")
+    local before = net.sent
+    a.ns.Sync:Hello(true) b.ns.Sync:Hello(true) net:Advance(60)
+    check(net.sent - before <= 4, "quiet: " .. (net.sent - before))
 end)
 
 test("thousands of records still sync", function()

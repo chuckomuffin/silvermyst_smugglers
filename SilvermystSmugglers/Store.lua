@@ -37,9 +37,14 @@ local SCHEMA = {
         { "lo", num = true }, { "hi", num = true }, { "scan", max = 90 }, { "apart", max = 500 },
     },
     bal = { { "money", num = true }, { "by", max = 60 } },
+    event = {
+        { "author", max = 60 }, { "kind", max = 1 }, { "title", max = 100 }, { "desc", max = 400, lines = true },
+        { "icon", max = 80 }, { "time", num = true }, { "deleted", num = true },
+    },
 }
 Store.SCHEMA = SCHEMA
-Store.ORDER = { "locale", "log", "journal", "tx", "bal" }
+Store.ORDER = { "locale", "log", "journal", "tx", "bal", "event" }
+Store.FIRST = 5 -- how many of them version 2.1 and older know
 
 Store.BUCKETS = 64
 local FUTURE = 600 -- a version further ahead of the server's clock than this is refused
@@ -159,6 +164,7 @@ local REQUIRED = {
     journal = { "author", "time" },
     tx = { "kind", "name", "amount", "lo", "hi", "scan" },
     bal = { "money" },
+    event = { "author", "kind", "time" },
 }
 local function Sound(store, rec)
     for _, field in ipairs(REQUIRED[store]) do
