@@ -1,0 +1,15 @@
+## Interface: 16001, 11509
+## Title: Silvermyst Ledger
+## Notes: Guild roster (spec, professions, level, class, race) and guild bank records for Silvermyst Smugglers.
+## Author: Silvermyst Smugglers
+## Version: 0.1.1
+## SavedVariables: SilvermystLedgerDB
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+
+Util.lua
+Core.lua
+Self.lua
+Roster.lua
+Sync.lua
+Bank.lua
+UI.lua
