@@ -62,7 +62,7 @@ local function StyleRow(parent, style, y)
     b:SetScript("OnClick", function()
         Set().style = style.id
         W.SetStyle(style.id)
-        UI:Open(6)
+        UI:Open(7)
     end)
     controls[#controls + 1] = b
 end
@@ -163,7 +163,7 @@ local function Refresh()
     version:Color(newest and "gold" or "text")
 end
 
-UI:AddTab(6, Build, Refresh, {})
+UI:AddTab(7, Build, Refresh, {})
 
 ns:On("PLAYER_LOGIN", function()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
@@ -174,7 +174,7 @@ ns:On("PLAYER_LOGIN", function()
     b:SetText("Open Silvermyst Smugglers options")
     b:SetScript("OnClick", function()
         if SettingsPanel and not InCombatLockdown() then pcall(HideUIPanel, SettingsPanel) end
-        UI:Open(6)
+        UI:Open(7)
     end)
     pcall(function()
         Settings.RegisterAddOnCategory((Settings.RegisterCanvasLayoutCategory(panel, "Silvermyst Smugglers")))

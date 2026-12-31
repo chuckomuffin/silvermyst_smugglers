@@ -4,7 +4,7 @@ local ADDON, ns = ...
 local Util = ns.Util
 
 ns.GUILD = "Silvermyst Smugglers"
-ns.VERSION = "2.4.0"
+ns.VERSION = "2.5.0"
 
 local DEFAULTS = {
     cards = "auto",        -- auto: Cinematic's card when it can, else ours; own; off
@@ -204,7 +204,7 @@ ns:On("GROUP_ROSTER_UPDATE", function() ns:ReadGroup() end)
 -- Chat commands
 ---------------------------------------------------------------------------
 
-local TABS = { bank = 1, locales = 2, log = 3, journal = 4, roster = 5, options = 6 }
+local TABS = { bank = 1, locales = 2, log = 3, journal = 4, items = 5, roster = 6, options = 7 }
 
 local function Slash(text)
     local cmd, rest = (text or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
@@ -238,7 +238,7 @@ local function Slash(text)
     elseif cmd == "status" then
         ns:Status()
     else
-        ns:Print("/smugglers opens the window. Also: bank, locales, log, timeline, journal, roster, options, mark, sync, card, "
+        ns:Print("/smugglers opens the window. Also: bank, locales, log, timeline, journal, items, roster, options, mark, sync, card, "
             .. "cards auto/own/off, pins, quiet, status.")
     end
 end
@@ -256,6 +256,7 @@ function ns:Status()
     ns:Print("Guild bank: " .. ns.Bank:Describe())
     ns:Print("Game's guild log: " .. ns.GameLog:Describe())
     ns:Print("Your character: " .. ns.Roster:Describe())
+    ns:Print("Storied items: " .. ns.Items:Describe())
     ns:Print("Cinematic: " .. ns.Card:Describe())
 end
 

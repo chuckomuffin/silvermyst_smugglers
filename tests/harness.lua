@@ -86,6 +86,7 @@ function Region:IsEnabled() return true end
 function Region:HasFocus() return false end
 function Region:SetFocus() self.client.focus = self end
 function Region:Click(button) self:Run("OnClick", button or "LeftButton") end
+function Region:GetPrimaryTooltipInfo() return self.info end
 function Region:SetOwner() self.lines = {} self.shown = true end
 function Region:AddLine(t) table.insert(self.lines, t) end
 function Region:ClearAllPoints() self.points = {} end
@@ -299,7 +300,7 @@ function Client:Env()
     env.IsGuildLeader = function() return false end
     env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end }
     env.GetNumGuildMembers = function() return #c.opts.roster end
-    env.GetGuildRosterInfo = function(i) 
+    env.GetGuildRosterInfo = function(i)
         local name = c.opts.roster[i]
         local m = (c.opts.info or {})[name] or {}
         return name .. "-", m.rank or "Deckhand", m.rankIndex or 5, (c.levels or {})[name] or m.level or 30, m.class or "Shaman",
@@ -361,6 +362,11 @@ function Client:Env()
     env.IsInRaid = function() return false end
     env.UnitName = function(unit)
         if unit == "player" then return c.first, c.surname end
+        if unit == "NPC" or unit == "target" then
+            local other = unit == "NPC" and c.trading or c.target
+            if other then return other.first, other.surname end
+            return
+        end
         local who = c.group[tonumber(unit:match("^party(%d)$"))]
         if who == "secret" then return env.SECRET end
         if who then return who:match("^(%S+) (.+)$") end
@@ -391,7 +397,8 @@ function Client:Env()
         end,
     }
     env.C_AddOns = { IsAddOnLoaded = function(name) return c.addons and c.addons[name] or false end }
-    env.Enum = { PlayerInteractionType = { GuildBanker = 10 } }
+    env.Enum = { PlayerInteractionType = { GuildBanker = 10 }, TooltipDataType = { Item = 0 } }
+    self:ItemEnv(env)
     env.MAX_GUILDBANK_TABS = 8
     env.GetGuildBankMoney = function() return c.bank.money end
     env.QueryGuildBankLog = function(tab)
@@ -424,6 +431,142 @@ function Client:Env()
         pin:OnAcquired(...)
         table.insert(map.pins, pin)
     end
+end
+
+---------------------------------------------------------------------------
+-- Items: bags of { id =, guid =, locked = }, trades and mail. An item gets a
+-- new guid when it changes hands, unless the network's keepIds is set.
+---------------------------------------------------------------------------
+
+H.ITEMS = { [1] = { "Shirt", 1 }, [10] = { "Worn Cutlass", 1 }, [11] = { "Oak Pipe", 1 }, [20] = { "Linen Cloth", 20 } }
+local serial = 0
+local function Guid() serial = serial + 1 return ("Item-1-0-%08X"):format(serial) end
+
+function Client:Loot(id, item)
+    item = item or { id = id, guid = Guid() }
+    item.locked = nil
+    for slot = 1, 16 do
+        if not self.bags[slot] then self.bags[slot] = item self:Fire("BAG_UPDATE_DELAYED") return slot end
+    end
+end
+function Client:Drop(slot)
+    local item = self.bags[slot]
+    self.bags[slot] = nil
+    self:Fire("BAG_UPDATE_DELAYED")
+    return item
+end
+function Client:Find(guid) for slot, item in pairs(self.bags) do if item.guid == guid then return slot end end end
+local function Pass(net, item) if not net.keepIds then item.guid = Guid() end return item end
+
+function H.Trade(a, b)
+    a.trading, b.trading, a.offer, b.offer = b, a, {}, {}
+    a:Fire("TRADE_SHOW") b:Fire("TRADE_SHOW")
+end
+function Client:Offer(slot)
+    self.bags[slot].locked = true
+    table.insert(self.offer, slot)
+    self:Fire("TRADE_PLAYER_ITEM_CHANGED", #self.offer)
+end
+function H.EndTrade(a, b, done)
+    local gone = {}
+    for _, c in ipairs({ a, b }) do
+        for _, slot in ipairs(c.offer) do
+            c.bags[slot].locked = nil
+            if done then gone[#gone + 1] = { c == a and b or a, c:Drop(slot) } end
+        end
+        c:Fire("TRADE_CLOSED") c:Fire("TRADE_CLOSED")
+    end
+    for _, g in ipairs(gone) do g[1]:Loot(nil, Pass(a.net, g[2])) end
+    a.trading, b.trading, a.offer, b.offer = nil, nil, nil, nil
+end
+
+-- Attach the slots, then env.SendMail. The mail is in the other's inbox at once.
+function Client:Attach(...)
+    self.letter = { ... }
+    for _, slot in ipairs(self.letter) do self.bags[slot].locked = true end
+    self:Fire("MAIL_SEND_INFO_UPDATE")
+end
+
+function Client:ItemEnv(env)
+    local c = self
+    c.bags, c.worn, c.inbox, c.tips = {}, { [4] = { id = 1, guid = Guid() } }, {}, {}
+    local function At(l)
+        if l.bag then return l.bag == 0 and c.bags[l.slot] or nil end
+        return c.worn[l.slot]
+    end
+    env.ItemLocation = {
+        CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end,
+        CreateFromEquipmentSlot = function(_, slot) return { slot = slot } end,
+    }
+    env.C_Item = {
+        GetItemGUID = function(l) return At(l).guid end,
+        IsLocked = function(l) return At(l).locked or false end,
+        GetItemMaxStackSize = function(l) return H.ITEMS[At(l).id][2] end,
+        GetItemName = function(l) return H.ITEMS[At(l).id][1] end,
+        GetItemInfoInstant = function(id) return id, "", "", "", "Interface\\Icons\\item" .. id end,
+    }
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return bag == 0 and 16 or 0 end,
+        GetContainerItemInfo = function(bag, slot)
+            local item = At({ bag = bag, slot = slot })
+            return item and { itemID = item.id, isLocked = item.locked or false }
+        end,
+    }
+    env.GetInventoryItemID = function(_, slot) return c.worn[slot] and c.worn[slot].id end
+    env.C_Cursor = { GetCursorItem = function() return c.heldItem end }
+    env.ClearCursor = function() c.heldItem = nil end
+    env.GetTradePlayerItemInfo = function(i)
+        local item = c.offer and c.bags[c.offer[i]]
+        if item then return H.ITEMS[item.id][1], 1, 1, 2, nil, false, false, item.id end
+    end
+    env.GetSendMailItem = function(i)
+        local item = c.letter and c.bags[c.letter[i]]
+        if item then return H.ITEMS[item.id][1], item.id, 1, 1, 2 end
+    end
+    env.SendMail = function(to)
+        local letter = c.letter
+        c.letter = nil
+        env.C_Timer.After(0.5, function()
+            local who
+            for _, o in ipairs(c.net.clients) do if o.name:lower() == to:lower() then who = o end end
+            for _, slot in ipairs(letter) do c.bags[slot].locked = nil end
+            if not who then c:Fire("MAIL_FAILED") return end
+            local mail = { from = c.name, items = {} }
+            for i, slot in ipairs(letter) do mail.items[i] = Pass(c.net, c:Drop(slot)) end
+            table.insert(who.inbox, mail)
+            c:Fire("MAIL_SEND_SUCCESS")
+        end)
+    end
+    env.GetInboxNumItems = function() return #c.inbox, #c.inbox end
+    env.GetInboxHeaderInfo = function(i)
+        local m = c.inbox[i]
+        if m then return 1, 1, m.from, "", 0, 0, 29, #m.items, false, m.back or false, false, true, false end
+    end
+    env.GetInboxItem = function(i, a)
+        local item = c.inbox[i] and c.inbox[i].items[a]
+        if item then return H.ITEMS[item.id][1], item.id, 1, 1 end
+    end
+    env.TakeInboxItem = function(i, a)
+        local mail = c.inbox[i]
+        env.C_Timer.After(0.4, function()
+            c:Loot(nil, mail.items[a])
+            mail.items[a] = nil
+        end)
+    end
+    env.AutoLootMailItem = function(i) for a in pairs(c.inbox[i].items) do
+        local mail = c.inbox[i]
+        env.C_Timer.After(0.4, function() c:Loot(nil, mail.items[a]) mail.items[a] = nil end)
+    end end
+    env.TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) assert(kind == 0) table.insert(c.tips, fn) end }
+end
+
+-- The tooltip's text for an item: Tip(guid) or Tip(nil, id, getter, ...).
+function Client:Tip(guid, id, getter, ...)
+    local tip, data = self.env.GameTooltip, { guid = guid, id = id }
+    tip:SetOwner()
+    tip.info = getter and { getterName = getter, getterArgs = { ... }, tooltipData = data }
+    for _, fn in ipairs(self.tips) do fn(tip, data) end
+    return table.concat(tip.lines, "\n")
 end
 
 function Client:Files()

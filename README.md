@@ -8,6 +8,7 @@ A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On c
 - **Guild Log**: written whenever two or more members are grouped and finish a quest, dungeon or raid, together with the game's own guild log: invitations, joins, rank changes, removals and departures. Filter it by kind, member, time and place, or search it.
 - **Timeline**: the guild's major events, most of them found by the addon, and any that members add.
 - **RP Journal**: first-person entries that everyone can read.
+- **Items**: give an item a name and a story, seen in its tooltip by every guildmate with the addon. They follow the item when it is traded or mailed.
 - **Roster**: every member's level, rank, class, professions and talent points, to sort, filter and search.
 - **Syncing**: copies of the addon keep each other up to date in game. There is nothing else to run.
 - **Options**: four visual styles, window size, Locale cards, and what is announced in chat.
@@ -22,7 +23,7 @@ Copy the `SilvermystSmugglers` folder into `World of Warcraft/_forever_/Interfac
 
 | Command | Does |
 | --- | --- |
-| `/sms bank`, `locales`, `log`, `timeline`, `journal`, `roster`, `options` | Opens that screen |
+| `/sms bank`, `locales`, `log`, `timeline`, `journal`, `items`, `roster`, `options` | Opens that screen |
 | `/sms mark` | Marks a Locale where you stand |
 | `/sms sync` | Syncs now |
 | `/sms card` | Shows a Locale's card, to see how it looks |
@@ -48,6 +49,13 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 **Timeline.** The addon works out first clears, first raid boss kills, guild bank gold milestones, and round numbers of quests, dungeons and raids done together from the shared records. New members come from the game's guild log. Members reaching level 60 are noted when somebody with the addon is online to see it. Members who were already 60 when the records begin aren't listed. Anyone can add an event with a day of its own; its writer can change it, and its writer or an officer can remove it.
 
 **Roster.** The game tells the addon everyone's level, rank, class and two main professions. It doesn't tell other members' talents, cooking, fishing or first aid, so those show once a member has run the addon, and stay as they were when that member was last online with it. Hover over a member for the full list, including a second talent set.
+
+**Items.** Drag an item from your bags onto the slot in the Items tab, and write its name and story. The item itself isn't changed: the story is a record the addon keeps and shares, tied to that one item.
+
+- *Trades and mail*: the giver's addon notes who the item went to, and the taker's addon finds it among what arrived from them. Nobody has to do anything. If two of the same item arrive and it can't tell which is which, it asks the new keeper to drag the right one onto the slot.
+- *Everything else* (the guild bank, a member without the addon, somebody outside the guild): the story doesn't follow by itself, but it stays in the records. Its writer, its keeper or an officer types who has it under **Somebody else has it?**, and that member shows which item it is.
+- Items that stack can't carry a story. The writer and officers can change a story; they and the keeper can remove it.
+- The tooltip in your own bags goes by the exact item. On somebody you inspect, in a trade or in the mailbox the game only tells the kind of item, so there it goes by who has it, and says so. Links in chat don't show the story.
 
 **Action bar shortcut.** **Make a shortcut** in Options makes a general macro named "Smugglers" that runs `/sms`, and puts it on your cursor. Click an action bar slot to place it. The game doesn't allow this during a fight.
 

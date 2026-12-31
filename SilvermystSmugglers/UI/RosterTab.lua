@@ -157,4 +157,4 @@ function Refresh(fromTop)
     list:SetItems(out, fromTop)
 end
 
-UI:AddTab(5, Build, function() Refresh() end, { "roster", "char" })
+UI:AddTab(6, Build, function() Refresh() end, { "roster", "char" })

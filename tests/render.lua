@@ -136,6 +136,13 @@ local function Page(name, root, note)
         .. 'background:linear-gradient(#38566a,#4d6b52);font-family:"Liberation Sans Narrow",Arial,sans-serif}div,svg{position:absolute}</style>' .. Draw(root, 760))
     f:close()
 end
+local blade
+for i, t in ipairs({ { "Widow's Kiss", "Taken off a customs man at Moonrise Landing, who had it off a widow, who would not say.\n\nIt has never once been sold. It is only ever handed over, and always at night.", "Worn Cutlass", 10 },
+    { "The Quiet Pipe", "Never light it indoors.", "Oak Pipe", 11 }, { "Old Salt's Compass", "It points at whatever you owe.", "Brass Compass", 11 } }) do
+    local key = c.ns.Items:Save(nil, t[1], t[2], c.bags[c:Loot(t[4])].guid, t[4], t[3])
+    if i == 1 then blade = key c.ns.Store:Put("hold", key, { owner = "Orsten Vahlamed", guid = c.bags[1].guid, open = 0, how = "t", giver = "Lil Glen", sent = now, past = "Brother Bonky,Lil Glen" }) end
+    if i == 3 then c.ns.Items:Give(key, "Rex Ironsight") end
+end
 local UI = c.ns.UI
 local Seen
 function Seen(f) return not f or f.shown and Seen(f.parent) end
@@ -145,9 +152,10 @@ end
 for _, style in ipairs(c.ns.Widgets.STYLES) do
     c.ns.db.settings.style = style.id
     c.ns.Widgets.SetStyle(style.id)
-    for i, name in ipairs({ "bank", "locales", "log", "journal", "roster", "options" }) do
+    for i, name in ipairs({ "bank", "locales", "log", "journal", "items", "roster", "options" }) do
         UI:Open(i)
         if i == 2 then UI:ShowLocale(hold) end
+        if i == 5 then UI:ShowItem(blade) end
         if i == 3 then Click("All entries") end
         net:Advance(1)
         UI:Open(i)
@@ -161,12 +169,16 @@ for _, style in ipairs(c.ns.Widgets.STYLES) do
     Click("Cancel")
     UI:EditLocale(hold)
     Page(style.id .. "-locale-form", c.env.SilvermystSmugglersWindow)
+    Click("Cancel")
+    UI:EditItem(blade)
+    Page(style.id .. "-item-form", c.env.SilvermystSmugglersWindow)
+    Click("Cancel")
     c.env.SilvermystSmugglersWindow:Hide()
     c.ns.Card:ShowOwn(c.ns.Store:Get("locale", hold))
     c.env.SilvermystLocaleCard.alpha = 1
     Page(style.id .. "-card", c.env.SilvermystLocaleCard)
 end
-c.ns.db.newest = "2.3.0" -- (last: the title with a newer version about)
+c.ns.db.newest = "2.6.0" -- (last: the title with a newer version about)
 for _, style in ipairs(c.ns.Widgets.STYLES) do
     c.ns.Widgets.SetStyle(style.id)
     UI:Open(1)

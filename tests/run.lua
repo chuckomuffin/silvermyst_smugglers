@@ -500,11 +500,11 @@ test("every tab opens, empty and full, and every command answers", function()
     local net = H.Network()
     local bank = { money = 1234567, log = { { "deposit", "Lil Glen", 100000, H.START - 5 * HOUR } } }
     local a = Player(net, 1, { bank = bank, unknownEvents = { GUILDBANKFRAME_OPENED = true } }):Login()
-    for i = 1, 6 do a.ns.UI:Open(i) net:Advance(1) end
+    for i = 1, 7 do a.ns.UI:Open(i) net:Advance(1) end
     a:OpenBank() net:Advance(4)
     a.ns.Locales:Save(nil, { map = 1, x = 0.2, y = 0.2, name = "Cove" })
     a.ns.Journal:Save(nil, "One", LONG)
-    for i = 1, 6 do a.ns.UI:Open(i) net:Advance(1) end
+    for i = 1, 7 do a.ns.UI:Open(i) net:Advance(1) end
     a:Slash("mark")
     a.ns.UI:ShowLocale(a.ns.Locales:List()[1].key)
     a:Slash("timeline") a:Slash("options") a:Slash("status") a:Slash("help") a:Slash("pins") a:Slash("quiet") a:Slash("cards own") a:Slash("sync") a:Slash("card")
@@ -519,7 +519,7 @@ test("every style repaints an open window and keeps what's being written", funct
     local net = H.Network()
     local a = Player(net, 1):Login()
     same(a.ns.Widgets.style.id, "forever", "the default")
-    a.ns.UI:Open(4) a.ns.UI:Open(3) a.ns.UI:ShowTimeline() a.ns.UI:Open(6)
+    a.ns.UI:Open(4) a.ns.UI:Open(3) a.ns.UI:ShowTimeline() a.ns.UI:Open(7)
     a.ns.UI:EditLocale(nil, { map = 1, x = 0.5, y = 0.5 })
     local box
     for _, f in ipairs(a.frames) do if f.kind == "EditBox" and f:GetText() == "" then box = box or f end end
@@ -529,7 +529,7 @@ test("every style repaints an open window and keeps what's being written", funct
         a.ns.Widgets.SetStyle(style.id)
         seen[table.concat(box.color, ",")] = true
         same(a.env.SilvermystSmugglersWindow.fill == nil, style.native or false, style.id .. " window")
-        for i = 1, 6 do a.ns.UI:Open(i) end
+        for i = 1, 7 do a.ns.UI:Open(i) end
     end
     same(box:GetText(), "half a name", "kept")
     check(Count(seen) >= 3, "texts recolored")
@@ -560,7 +560,7 @@ test("options are saved, and the old notice switch carries over", function()
     local a = Player(net, 1, { db = { settings = { announce = false } } }):Login()
     local s = a.ns.db.settings
     check(not s.sayLocale and not s.sayLog and s.sayEvent and s.announce == nil, "carried over")
-    a.ns.UI:Open(6)
+    a.ns.UI:Open(7)
     local function Click(label)
         for _, f in ipairs(a.frames) do if f.label and f.label.text == label then f:Click() return end end
         error("no button " .. label)
@@ -689,7 +689,7 @@ test("the roster joins what the game tells with what members share", function()
     check(Alike(a, b), "same everywhere")
     a:Slash("status") check(a:Said("talents Arms=0/Fury=5/Protection=41; professions Mining=230=225"), "status")
     -- The tab.
-    b.ns.UI:Open(5) net:Advance(1)
+    b.ns.UI:Open(6) net:Advance(1)
     local function Rows()
         local out = {}
         for _, f in ipairs(b.frames) do if f.item and f.cells and f.shown then out[#out + 1] = f.item.name end end
@@ -706,7 +706,7 @@ end)
 
 test("the action bar shortcut is made once and put on the cursor", function()
     local a = Player(H.Network(), 1):Login()
-    a.ns.UI:Open(6)
+    a.ns.UI:Open(7)
     local function Press() for _, f in ipairs(a.frames) do if f.label and f.label.text == "Make a shortcut" then f:Click() end end end
     a.combat = true Press() same(#a.macros, 0, "not in a fight") check(a:Said("during a fight"), "says so")
     a.combat = false Press() Press()
@@ -789,12 +789,199 @@ test("a newer version is noticed, both ways, once", function()
             same(w.news:IsShown(), c == a, style.id .. " button")
         end
     end
-    a.ns.UI:Open(6)
+    a.ns.UI:Open(7)
     for _, bad in ipairs({ "9", "9.9", "9.9.9x", "99999.0.0", "|cff.1.1", "" }) do a.ns.Update:Heard(bad, "x") end
     same(a.ns.Update:Available(), "2.10.0", "nonsense ignored")
     local later = Back(a) net:Advance(20)
     check(later:Said("2.10.0 is out"), "reminded at the next login")
     later.opts.db = later.env.SilvermystSmugglersDB
+end)
+
+-- Two guildmates, the first with a storied cutlass in slot 1.
+local function Storied(keep, opts)
+    local net = H.Network()
+    net.keepIds = keep
+    local a, b = Player(net, 1, opts), Player(net, 2, opts)
+    a:Login() b:Login()
+    local guid = a.bags[a:Loot(10)].guid
+    net:Advance(15)
+    local key = assert(a.ns.Items:Save(nil, "Widow's Kiss", "It was hers.\nThen it was mine.", guid, 10, "Worn Cutlass"))
+    net:Advance(25)
+    return net, a, b, key
+end
+local function Shows(c, slot) return c:Tip(c.bags[slot].guid, c.bags[slot].id):find("Widow's Kiss", 1, true) ~= nil end
+
+test("a story is written in the window and shows in the tooltip", function()
+    local net = H.Network()
+    local a, b = Player(net, 1), Player(net, 2)
+    a:Login() b:Login()
+    local slot, cloth = a:Loot(10), a:Loot(20)
+    net:Advance(15)
+    a.ns.UI:EditItem(nil)
+    local function Press(label)
+        for _, f in ipairs(a.frames) do if f.label and f.label.text == label then f:Click() return end end
+    end
+    local place
+    for _, f in ipairs(a.frames) do if not place and f.scripts.OnReceiveDrag then place = f end end
+    Press("Save story") same(#a.ns.Items:List(), 0, "nothing yet")
+    a.heldItem = { bag = 0, slot = cloth } place:Run("OnReceiveDrag")
+    check(not a.ns.Items:Look({ bag = 0, slot = cloth }), "stacks are refused")
+    a.heldItem = { bag = 0, slot = slot } place:Run("OnReceiveDrag")
+    same(a.heldItem, nil, "the cursor is let go")
+    for _, f in ipairs(a.frames) do
+        if f.kind == "EditBox" and f.parent == place.parent then f:SetText("Widow's Kiss") end
+    end
+    Press("Save story")
+    same(#a.ns.Items:List(), 1, "written")
+    check(Shows(a, slot), "in the tooltip") same(a:Tip("Item-other", 10), "", "not on another")
+    check(not a.ns.Items:Save(nil, "Again", "", a.bags[slot].guid, 10, ""), "one story an item")
+    net:Advance(25)
+    same(#b.ns.Items:List(), 1, "the other has it too")
+    b.target = a
+    check(b:Tip(nil, 10, "GetInventoryItem", "target", 16):find("Matched by who has it", 1, true), "seen on its keeper, and says how")
+    same(b:Tip(nil, 10, "GetInventoryItem", "player", 16), "", "not on their own")
+    a:Slash("status") check(a:Said("1 stories, 1 with you, 1 of them"), "status")
+end)
+
+for _, keep in ipairs({ false, true }) do
+    local ids = keep and " (ids kept)" or " (new ids)"
+    test("a trade passes the story on, and back" .. ids, function()
+        local net, a, b, key = Storied(keep)
+        b:Loot(10) net:Advance(2) -- (they own a plain one already)
+        H.Trade(a, b) a:Offer(1) net:Advance(3)
+        check(b:Tip(nil, 10, "GetTradeTargetItem", 1):find("Widow's Kiss", 1, true), "in the trade window")
+        H.EndTrade(a, b, true) net:Advance(30)
+        check(Shows(b, 2), "came with it") check(not Shows(b, 1), "not on their own")
+        local hold = a.ns.Store:Get("hold", key)
+        same(hold.owner, "Brother Bonky", "keeper") same(hold.open, 0, "settled") same(hold.past, "Orsten Vahlamed", "past")
+        check(b:Tip(b.bags[2].guid, 10):find("Once carried by Orsten Vahlamed", 1, true), "past in the tooltip")
+        check(Alike(a, b), "alike")
+        H.Trade(b, a) b:Offer(2) net:Advance(3) H.EndTrade(b, a, true) net:Advance(30)
+        check(Shows(a, 1), "back again") same(a.ns.Store:Get("hold", key).past, "Orsten Vahlamed,Brother Bonky", "both")
+    end)
+    test("a mail passes the story on" .. ids, function()
+        local net, a, b, key = Storied(keep)
+        a:Attach(1) a.env.SendMail("brother bonky", "", "") net:Advance(30)
+        local hold = b.ns.Store:Get("hold", key)
+        same(hold.owner, "Brother Bonky", "on its way, name as the roster has it") same(hold.open, 1, "not there yet")
+        check(b:Tip(nil, 10, "GetInboxItem", 1, 1):find("Widow's Kiss", 1, true), "seen in the mailbox")
+        net:Advance(7200, 1)
+        b.env.TakeInboxItem(1, 1) net:Advance(30)
+        check(Shows(b, 1), "arrived") same(a.ns.Store:Get("hold", key).open, 0, "settled")
+    end)
+    test("a mail that comes back brings its story" .. ids, function()
+        local net, a, b, key = Storied(keep)
+        a:Attach(1) a.env.SendMail("Brother Bonky", "", "") net:Advance(30)
+        local mail = table.remove(b.inbox)
+        mail.from, mail.back = "Brother Bonky", true
+        a.inbox[1] = mail
+        a.env.AutoLootMailItem(1) net:Advance(30)
+        check(Shows(a, 1), "ours again")
+        local hold = b.ns.Store:Get("hold", key)
+        same(hold.owner, "Orsten Vahlamed", "keeper") same(hold.past, "", "never left")
+    end)
+end
+
+test("a trade or mail that fails changes nothing", function()
+    local net, a, b, key = Storied()
+    H.Trade(a, b) a:Offer(1) net:Advance(3) H.EndTrade(a, b, false) net:Advance(20)
+    same(b.ns.Store:Get("hold", key).owner, "Orsten Vahlamed", "still theirs")
+    a:Attach(1) a.env.SendMail("Nobody Here", "", "") net:Advance(20)
+    same(a.ns.Store:Get("hold", key).owner, "Orsten Vahlamed", "still theirs") check(Shows(a, 1), "still shows")
+    a:Loot(10) net:Advance(1)
+    H.Trade(a, b) a:Offer(2) net:Advance(3) H.EndTrade(a, b, true) net:Advance(20)
+    check(Shows(a, 1), "a plain one leaves the story behind") check(not Shows(b, 1), "and brings none")
+end)
+
+test("two alike at once are asked about, never guessed", function()
+    local net, a, b, key = Storied()
+    a:Loot(10) net:Advance(1)
+    H.Trade(a, b) a:Offer(1) a:Offer(2) net:Advance(3) H.EndTrade(a, b, true) net:Advance(20)
+    check(b:Said("isn't clear which"), "asked") check(not Shows(b, 1) and not Shows(b, 2), "no guess")
+    b.ns.UI:ShowItem(key)
+    check(not b.ns.Items:Pick(key, { bag = 0, slot = b:Loot(11) }), "another kind is refused")
+    check(b.ns.Items:Pick(key, { bag = 0, slot = 2 }), "chosen") check(Shows(b, 2), "shows")
+    check(not a.ns.Items:Pick(key, { bag = 0, slot = a:Loot(10) }), "only its keeper chooses")
+
+    net, a, b, key = Storied()
+    a:Loot(10) net:Advance(1)
+    a:Attach(2) a.env.SendMail("Brother Bonky") net:Advance(5) a:Attach(1) a.env.SendMail("Brother Bonky") net:Advance(20)
+    b.env.TakeInboxItem(1, 1) net:Advance(5)
+    check(b:Said("isn't clear which") and not Shows(b, 1), "the plain one, taken first, isn't mistaken for it")
+    b.env.TakeInboxItem(2, 1) net:Advance(5)
+    check(not Shows(b, 2), "still open") check(b.ns.Items:Pick(key, { bag = 0, slot = 2 }), "chosen")
+end)
+
+test("the item is there before the giver's word, and across a login", function()
+    local net, a, b, key = Storied()
+    H.Trade(a, b) a:Offer(1) net:Advance(3)
+    a.bossFight = true
+    H.EndTrade(a, b, true) net:Advance(10)
+    check(not Shows(b, 1), "not known yet")
+    b:Logout()
+    local bags = b.bags
+    b = Player(net, 2, { db = b.env.SilvermystSmugglersDB })
+    table.remove(net.clients, 2)
+    b.bags = bags
+    b:Login() a.bossFight = false net:Advance(60)
+    check(Shows(b, 1), "found at the next login") same(a.ns.Store:Get("hold", key).open, 0, "settled")
+end)
+
+test("a relog with new ids finds the item again when there is only one", function()
+    for _, two in ipairs({ false, true }) do
+        local net, a, _, key = Storied()
+        if two then a:Loot(10) end
+        net:Advance(2) a:Logout()
+        local bags = a.bags
+        for i, item in pairs(bags) do item.guid = "Item-new-" .. i end
+        a = Player(net, 1, { db = a.env.SilvermystSmugglersDB })
+        a.bags = bags
+        a:Login() net:Advance(20)
+        same(Shows(a, 1), not two, two and "two: not guessed" or "one: found")
+        if two then check(a.ns.Items:Pick(key, { bag = 0, slot = 1 }), "by hand") check(Shows(a, 1), "shows") end
+    end
+end)
+
+test("an item that leaves the guild keeps its story, and can be given back", function()
+    local net, a, b, key = Storied(false)
+    local x = H.Client(net, { first = "Far", surname = "Stranger", guild = false, roster = {}, bank = { money = 0, log = {} } }):Login()
+    x.clock = a.clock
+    H.Trade(a, x) a:Offer(1) net:Advance(3) H.EndTrade(a, x, true) net:Advance(20)
+    check(a:Said("isn't in the guild, so its story stays"), "told") same(x:Tip(x.bags[1].guid, 10), "", "nothing for a stranger")
+    same(#x.ns.Items:List(), 0, "nor a record")
+    b:Loot(nil, x:Drop(1)) net:Advance(2)
+    check(not b.ns.Items:Give(key, "Brother Bonky"), "not by just anybody")
+    check(not a.ns.Items:Give(key, "Nobody"), "a guildmate only")
+    check(a.ns.Items:Give(key, "brother bonky"), "its writer can") net:Advance(20)
+    check(b:Said("isn't clear which"), "asked") check(b.ns.Items:Pick(key, { bag = 0, slot = 1 }), "chosen") check(Shows(b, 1), "shows")
+    same(b.ns.Store:Get("hold", key).past, "Orsten Vahlamed,Far Stranger", "the stranger is in its past")
+end)
+
+test("who may change and remove a story", function()
+    local net, a, b, key = Storied()
+    check(not b.ns.Items:Save(key, "Mine", ""), "not anybody") check(not b.ns.Items:Delete(key), "nor remove")
+    b.opts.officer = true
+    check(b.ns.Items:Save(key, "Widow's Kiss II", "x"), "an officer") net:Advance(20)
+    local rec = a.ns.Store:Get("item", key)
+    same(rec.name, "Widow's Kiss II", "synced") same(rec.author, "Orsten Vahlamed", "its writer stays") same(rec.base, "Worn Cutlass", "and its item")
+    check(a.ns.Items:Delete(key), "its writer") net:Advance(20)
+    same(#b.ns.Items:List(), 0, "gone everywhere") same(a:Tip(a.bags[1].guid, 10), "", "and from the tooltip")
+    check(a.ns.Items:Save(nil, "New", "", a.bags[1].guid, 10, ""), "free for another")
+end)
+
+test("a 2.4 copy doesn't chatter over items", function()
+    local net = H.Network()
+    local a, b = Player(net, 1), Player(net, 2)
+    a:Login() b:Login()
+    local S = b.ns.Store
+    for i = #S.ORDER, 1, -1 do if S.ORDER[i] == "item" or S.ORDER[i] == "hold" then table.remove(S.ORDER, i) end end
+    net:Advance(15)
+    a.ns.Items:Save(nil, "Kept", "", a.bags[a:Loot(10)].guid, 10, "") b.ns.Journal:Save(nil, "Old", "words")
+    net:Advance(60)
+    same(Count(a.ns.Store:All("journal")), 1, "the entry came")
+    local before = net.sent
+    a.ns.Sync:Hello(true) b.ns.Sync:Hello(true) net:Advance(60)
+    check(net.sent - before <= 4, "quiet: " .. (net.sent - before))
 end)
 
 test("copies from before the Timeline still sync, and don't chatter over it", function()

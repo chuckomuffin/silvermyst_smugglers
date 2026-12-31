@@ -46,9 +46,17 @@ local SCHEMA = {
         { "time", num = true }, { "span", num = true },
     },
     char = { { "author", max = 60 }, { "talents", max = 200 }, { "other", max = 200 }, { "profs", max = 400 } },
+    item = {
+        { "author", max = 60 }, { "id", num = true }, { "base", max = 80 }, { "name", max = 60 },
+        { "story", max = 500, lines = true }, { "time", num = true }, { "deleted", num = true },
+    },
+    hold = {
+        { "owner", max = 60 }, { "guid", max = 60 }, { "open", num = true }, { "how", max = 1 }, { "giver", max = 60 },
+        { "sent", num = true }, { "past", max = 600 },
+    },
 }
 Store.SCHEMA = SCHEMA
-Store.ORDER = { "locale", "log", "journal", "tx", "bal", "event", "guild", "char" }
+Store.ORDER = { "locale", "log", "journal", "tx", "bal", "event", "guild", "char", "item", "hold" }
 Store.FIRST = 5 -- how many of them version 2.1 and older know
 
 Store.BUCKETS = 64
@@ -172,6 +180,8 @@ local REQUIRED = {
     event = { "author", "kind", "time" },
     guild = { "author", "kind", "time" },
     char = { "author" },
+    item = { "author", "id", "name" },
+    hold = { "owner", "sent" },
 }
 local function Sound(store, rec)
     for _, field in ipairs(REQUIRED[store]) do
