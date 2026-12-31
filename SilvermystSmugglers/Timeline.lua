@@ -30,7 +30,8 @@ local function Group(n)
 end
 
 local function FromLog(add)
-    local log = ns.Log:Entries()
+    local log = {}
+    for _, e in ipairs(ns.Log:Entries()) do if e.kind ~= "g" then log[#log + 1] = e end end
     local cleared, killed, count = {}, {}, { q = 0, d = 0, r = 0 }
     for i = #log, 1, -1 do -- (oldest first)
         local e = log[i]
@@ -78,6 +79,40 @@ local function FromBank(add)
     end
 end
 
+-- Who joined, from the game's guild log and from what was seen in chat: each
+-- member's first time, and those of one day together.
+local function FromJoins(add, seen)
+    local first, days = {}, {}
+    local function Take(name, time)
+        if not first[name] or time < first[name].time then first[name] = { name = name, time = time } end
+    end
+    local gone = {}
+    for key, rec in pairs(seen) do
+        if rec.deleted == 1 then gone[rec.author] = true else Take(rec.author, rec.time) end
+    end
+    for _, g in ipairs(ns.GameLog:Events()) do
+        if g.rec.kind == "j" then Take(g.rec.author, g.rec.time) end
+    end
+    for name, j in pairs(first) do
+        local day = date("%Y-%m-%d", j.time)
+        if not gone[name] then
+            days[day] = days[day] or {}
+            table.insert(days[day], j)
+        end
+    end
+    for _, day in pairs(days) do
+        table.sort(day, function(a, b) return a.name < b.name end)
+        local names, latest = {}, 0
+        for i, j in ipairs(day) do names[i], latest = j.name, math.max(latest, j.time) end
+        local many = #day > 3
+        local e = add("j", latest, (many and (#day .. " members") or Util.List(names)) .. " joined the guild",
+            many and Util.List(names) or "")
+        if #day == 1 and seen["j" .. Util.Hex(Util.Hash(day[1].name))] then
+            e.key, e.author = "j" .. Util.Hex(Util.Hash(day[1].name)), day[1].name
+        end
+    end
+end
+
 local events
 
 -- { kind, time, title, desc, icon, key and author (written ones) }, newest first.
@@ -86,15 +121,20 @@ function Timeline:Events()
     local out = {}
     local function add(kind, time, title, desc, icon)
         out[#out + 1] = { kind = kind, time = time, title = title, desc = desc or "", icon = icon or ICONS[kind] }
+        return out[#out]
     end
+    local joins = {}
     FromLog(add)
     FromBank(add)
     for key, rec in pairs(ns.Store:All("event")) do
-        if rec.deleted ~= 1 and ICONS[rec.kind] then
+        if rec.kind == "j" then
+            joins[key] = rec
+        elseif rec.deleted ~= 1 and ICONS[rec.kind] then
             add(rec.kind, rec.time, rec.title, rec.desc, rec.icon ~= "" and rec.icon)
             out[#out].key, out[#out].author = key, rec.author
         end
     end
+    FromJoins(add, joins)
     table.sort(out, function(a, b)
         if a.time ~= b.time then return a.time > b.time end
         return a.title < b.title
@@ -103,7 +143,7 @@ function Timeline:Events()
     return out
 end
 
-for _, topic in ipairs({ "log", "tx", "bal", "event" }) do
+for _, topic in ipairs({ "log", "tx", "bal", "event", "guild" }) do
     ns:Listen(topic, function() events = nil end)
 end
 

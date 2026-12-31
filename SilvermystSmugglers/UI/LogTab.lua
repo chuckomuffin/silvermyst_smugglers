@@ -6,8 +6,10 @@ local W, Util, Log, Timeline = ns.Widgets, ns.Util, ns.Log, ns.Timeline
 local UI = ns.UI
 
 local DAY = 86400
-local KINDS = { { "Everything" }, { "Quests", "q" }, { "Dungeons", "d" }, { "Raids", "r" } }
+local KINDS = { { "Everything" }, { "Quests", "q" }, { "Dungeons", "d" }, { "Raids", "r" }, { "Members", "g" } }
 local ICONS = { q = "INV_Misc_Note_01", d = "INV_Misc_Key_03", r = "INV_Misc_Head_Dragon_01" }
+local ROSTER = { i = "INV_Letter_15", j = "INV_Banner_02", p = "Spell_ChargePositive", d = "Spell_ChargeNegative",
+    r = "Ability_Rogue_FeignDeath", x = "Ability_Rogue_Sprint" }
 local TIMES = { { text = "Any time" }, { value = 1, text = "Last 24 hours" }, { value = 7, text = "Last 7 days" },
     { value = 30, text = "Last 30 days" }, { value = 90, text = "Last 90 days" }, { value = 365, text = "Last year" } }
 local GROUPS = { { "Everything" }, { "Firsts", "first" }, { "Milestones", "mile" }, { "Members", "member" }, { "Written", "written" } }
@@ -94,13 +96,17 @@ local function BuildLog(page)
         row.when:SetPoint("RIGHT", -10, 0)
         row:SetScript("OnEnter", function(self)
             local e = self.item
-            Tip(self, e.title, Util.List(e.members), e.detail ~= "" and ("Defeated: " .. e.detail) or "")
+            local who = e.kind == "g" and "From the game's guild log." or Util.List(e.members)
+            Tip(self, e.title, who, e.detail ~= "" and ("Defeated: " .. e.detail) or "")
         end)
     end, function(row, e)
-        row.icon:SetTexture(Util.Icon(ICONS[e.kind]))
+        row.icon:SetTexture(Util.Icon(ICONS[e.kind] or ROSTER[e.what]))
         row.text:SetText(Log:Sentence(e))
-        row.sub:SetText(e.kind == "q" and e.zone or e.detail ~= "" and ("Defeated " .. e.detail) or e.zone)
-        row.when:SetText(date("%b %d, %Y  %H:%M", e.time))
+        row.sub:SetText(e.kind == "g" and "Guild roster"
+            or e.kind == "q" and e.zone or e.detail ~= "" and ("Defeated " .. e.detail) or e.zone)
+        -- (The game's log is to the hour, and to the day or worse for old lines.)
+        local how = e.rough and "%b %d, %Y" or e.kind == "g" and "%b %d, %Y  ~%H:00" or "%b %d, %Y  %H:%M"
+        row.when:SetText(date(how, e.time))
     end)
     list:SetPoint("TOPLEFT", 0, -62)
     list:SetPoint("BOTTOMRIGHT")
@@ -117,7 +123,8 @@ local function RefreshLog()
     clear:SetShown((want.kind or want.member or want.zone or want.days or (want.text or "") ~= "") and true or false)
     count:SetText(#found == all and (all .. (all == 1 and " entry" or " entries")) or (#found .. " of " .. all .. " entries"))
     list.empty:SetText(all > 0 and "Nothing in the log fits these filters."
-        or "Nothing yet. When two or more guild members are grouped and finish a quest, dungeon or raid, it is written here.")
+        or "Nothing yet. When two or more guild members are grouped and finish a quest, dungeon or raid, it is written here, "
+        .. "along with who joins, leaves or changes rank.")
     list:SetItems(found)
 end
 
@@ -282,4 +289,4 @@ local function Build(page)
     BuildTime(timePage)
 end
 
-UI:AddTab(3, Build, function() Refresh() end, { "log", "event", "tx", "bal" })
+UI:AddTab(3, Build, function() ns.GameLog:Ask() Refresh() end, { "log", "event", "tx", "bal", "guild", "roster" })

@@ -298,6 +298,15 @@ function Client:Env()
     env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end }
     env.GetNumGuildMembers = function() return #c.opts.roster end
     env.GetGuildRosterInfo = function(i) return c.opts.roster[i] .. "-", "Deckhand", 5, (c.levels or {})[c.opts.roster[i]] or 30 end -- (as seen in game: a bare dash)
+    env.QueryGuildEventLog = function() env.C_Timer.After(0.3, function() c:Fire("GUILD_EVENT_LOG_UPDATE") end) end
+    env.GetNumGuildEvents = function() return #(c.opts.events or {}) end
+    env.GetNumGuildNews = function() return 0 end -- (as Forever's server answers)
+    -- opts.events: { kind, one, two, rank, at }; ages are in whole hours, as in the bank's log.
+    env.GetGuildEventInfo = function(i)
+        local e = c.opts.events[i]
+        local hours = math.floor((c.clock - e[5]) / 3600)
+        return e[1], e[2], e[3], e[4], math.floor(hours / 8760), math.floor(hours % 8760 / 720), math.floor(hours % 720 / 24), hours % 24
+    end
     env.GetNumGroupMembers = function() return #c.group > 0 and #c.group + 1 or 0 end
     env.IsInRaid = function() return false end
     env.UnitName = function(unit)

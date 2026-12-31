@@ -50,20 +50,26 @@ local function Digests()
     return table.concat(out, B)
 end
 
--- The stores added since, in a field of their own that older copies skip, so
--- a copy that has never heard of them doesn't seem to differ.
-local function Later()
-    local out = {}
-    for i = Store.FIRST + 1, #Store.ORDER do out[#out + 1] = Util.Hex(Store:Digest(Store.ORDER[i])) end
-    return table.concat(out, B)
+-- Each store added since has a field of its own at the end of the hello. A copy
+-- skips those it has never heard of, so it doesn't seem to differ over them.
+local LATER = 4 -- the fields before them: protocol, digests, names, version
+
+local function Same(fields)
+    if fields[2] ~= Digests() then return false end
+    for i = Store.FIRST + 1, #Store.ORDER do
+        local theirs = fields[LATER + i - Store.FIRST]
+        if theirs and theirs ~= Util.Hex(Store:Digest(Store.ORDER[i])) then return false end
+    end
+    return true
 end
 
 function Sync:Hello(fresh, names)
     if not ns:Active() then return end
     if fresh then rounds = 0 end
     partner = nil
-    ns.Comm:Send(table.concat({ "H", self.PROTOCOL, Digests(), names and table.concat(names, B) or "",
-        ns.VERSION, Later() }, A), "GUILD")
+    local out = { "H", self.PROTOCOL, Digests(), names and table.concat(names, B) or "", ns.VERSION }
+    for i = Store.FIRST + 1, #Store.ORDER do out[#out + 1] = Util.Hex(Store:Digest(Store.ORDER[i])) end
+    ns.Comm:Send(table.concat(out, A), "GUILD")
 end
 
 local function Item(store, key)
@@ -99,7 +105,7 @@ local on = {}
 function on.H(fields, sender, name)
     ns.Update:Heard(fields[4], name)
     if fields[1] ~= Sync.PROTOCOL then return end
-    if fields[2] == Digests() and (not fields[5] or fields[5] == Later()) then return end
+    if Same(fields) then return end
     local delay = 0.5 + math.random() * 5
     if fields[3] and fields[3] ~= "" then
         local mine = false

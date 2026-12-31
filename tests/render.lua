@@ -85,7 +85,10 @@ for d = 400, 1, -1 do
         series[#series + 1] = { at, balance }
     end
 end
-local c = H.Client(net, { first = "Orsten", surname = "Vahlamed", roster = ROSTER, bank = { money = balance, log = log } }):Login()
+local c = H.Client(net, { first = "Orsten", surname = "Vahlamed", roster = ROSTER, bank = { money = balance, log = log }, events = {
+    { "join", "Rex Ironsight", nil, nil, now - 40 * DAY }, { "invite", "Orsten Vahlamed", "Sharon Matitz", nil, now - 2 * DAY - 7200 },
+    { "join", "Sharon Matitz", nil, nil, now - 2 * DAY - 3600 }, { "promote", "Orsten Vahlamed", "Lil Glen", "Quartermaster", now - 20 * HOUR },
+    { "quit", "Tam Reed", nil, nil, now - 5 * HOUR }, { "remove", "Orsten Vahlamed", "Old Salt", nil, now - 4 * DAY } } }):Login()
 net:Advance(5)
 for i, s in ipairs(series) do
     c.ns.Store:Receive("bal", "h" .. math.floor(s[1] / HOUR) .. "x" .. i, s[1], s[2] .. "\3" .. ROSTER[i % 5 + 1])
@@ -110,6 +113,8 @@ c.ns.Journal:Save(nil, "A letter I did not send", "You asked where the money com
 
 c.ns.Timeline:Save(nil, "The guild charter was signed", "2026-11-04", "Eleven signatures, one of them legible.")
 c.ns.Store:Put("event", "l1", { author = "Lil Glen", kind = "l", title = "Lil Glen reached level 60", desc = "", icon = "", time = now - 9 * DAY })
+c.ns.GameLog:Ask()
+net:Advance(3)
 c.ns.Store:Put("event", "j1", { author = "Rex Ironsight", kind = "j", title = "Rex Ironsight joined the guild", desc = "", icon = "", time = now - 40 * DAY })
 
 local function Page(name, root, note)

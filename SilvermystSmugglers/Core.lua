@@ -4,7 +4,7 @@ local ADDON, ns = ...
 local Util = ns.Util
 
 ns.GUILD = "Silvermyst Smugglers"
-ns.VERSION = "2.2.1"
+ns.VERSION = "2.3.0"
 
 local DEFAULTS = {
     cards = "auto",        -- auto: Cinematic's card when it can, else ours; own; off
@@ -251,6 +251,7 @@ function ns:Status()
     ns:Print("Records: " .. table.concat(counts, ", "))
     ns:Print("Sync: " .. ns.Sync:Describe())
     ns:Print("Guild bank: " .. ns.Bank:Describe())
+    ns:Print("Game's guild log: " .. ns.GameLog:Describe())
     ns:Print("Cinematic: " .. ns.Card:Describe())
 end
 

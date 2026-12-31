@@ -3,6 +3,7 @@
 -- Whenever two or more members are in a group and one of their copies sees a
 -- quest turned in or a dungeon or raid finished, it writes an entry. Several
 -- copies see the same event, so the entries are folded together for reading.
+-- What the game's own guild log tells (GameLog.lua) is listed among them.
 
 local _, ns = ...
 local Util = ns.Util
@@ -182,15 +183,26 @@ function Log:Entries()
         for name in pairs(e.set) do e.members[#e.members + 1] = name end
         table.sort(e.members)
     end
+    for i, g in ipairs(ns.GameLog:Events()) do
+        local rec = g.rec
+        local e = { key = g.key, kind = "g", what = rec.kind, title = ns.GameLog:Sentence(rec), zone = "", detail = "",
+            time = rec.time, rough = rec.span > 0, order = i, set = { [rec.author] = true }, members = { rec.author } }
+        if rec.by ~= "" and rec.by ~= rec.author then
+            e.set[rec.by] = true
+            e.members[2] = rec.by
+        end
+        out[#out + 1] = e
+    end
     table.sort(out, function(a, b)
         if a.time ~= b.time then return a.time > b.time end
+        if a.order and b.order then return a.order > b.order end
         return a.key < b.key
     end)
     entries = out
     return out
 end
 
--- want: any of kind ("q", "d", "r"), member, zone, since (a time), text (part
+-- want: any of kind ("q", "d", "r"; "g": the game's guild log), member, zone, since (a time), text (part
 -- of a title, place, boss or name). Each one narrows the list.
 function Log:Filter(want)
     local out, text = {}, want.text and want.text:lower() or ""
@@ -211,9 +223,16 @@ function Log:Names()
     local people, places, seen = {}, {}, {}
     for _, e in ipairs(self:Entries()) do
         for _, name in ipairs(e.members) do
-            if not seen["m" .. name] then seen["m" .. name] = true people[#people + 1] = name end
+            -- (Not everyone who was ever invited: the game's log names many.)
+            if not seen["m" .. name] and (e.kind ~= "g" or ns:IsGuildmate(name)) then
+                seen["m" .. name] = true
+                people[#people + 1] = name
+            end
         end
-        if e.zone and e.zone ~= "" and not seen["z" .. e.zone] then seen["z" .. e.zone] = true places[#places + 1] = e.zone end
+        if e.zone and e.zone ~= "" and not seen["z" .. e.zone] then
+            seen["z" .. e.zone] = true
+            places[#places + 1] = e.zone
+        end
     end
     table.sort(people)
     table.sort(places)
@@ -221,11 +240,14 @@ function Log:Names()
 end
 
 function Log:Sentence(e)
+    if e.kind == "g" then return e.title end
     local verb = e.kind == "q" and "finished" or e.done and "cleared" or "fought through"
     local what = e.kind == "q" and ("\"" .. e.title .. "\"") or e.title
     return Util.List(e.members) .. " " .. verb .. " " .. what
 end
 
+ns:Listen("guild", function() entries = nil end)
+ns:Listen("roster", function() entries = nil end)
 ns:Listen("log", function(_, rec, remote, isNew)
     entries = nil
     if remote and isNew and ns.db.settings.sayLog and rec.kind ~= "q" and Util.Now() - rec.ver < 60 then

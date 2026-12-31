@@ -5,7 +5,7 @@ A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On c
 - **Guild Bank**: the balance over time as a graph, and deposits and withdrawals by month, by year, by guild member and in all.
 - **Guild Locales**: places any member can mark on the map, with a name, description, icon and size.
 - **Locale cards**: a card on screen as you walk into a Locale. With the Cinematic addon on, it is Cinematic's own card.
-- **Guild Log**: written whenever two or more members are grouped and finish a quest, dungeon or raid. Filter it by kind, member, time and place, or search it.
+- **Guild Log**: written whenever two or more members are grouped and finish a quest, dungeon or raid, together with the game's own guild log: invitations, joins, rank changes, removals and departures. Filter it by kind, member, time and place, or search it.
 - **Timeline**: the guild's major events, most of them found by the addon, and any that members add.
 - **RP Journal**: first-person entries that everyone can read.
 - **Syncing**: copies of the addon keep each other up to date in game. There is nothing else to run.
@@ -42,7 +42,9 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 
 **Guild Log.** At least one grouped member needs the addon. A dungeon or raid is written when its last boss falls. Where the last boss isn't known to the addon, it is written about ten minutes after you leave, as "fought through" with the bosses defeated.
 
-**Timeline.** The addon works out first clears, first raid boss kills, guild bank gold milestones, and round numbers of quests, dungeons and raids done together from the shared records. It also notes members reaching level 60 and new members, when somebody with the addon is online to see it. Members who were already 60 when the records begin aren't listed. Anyone can add an event with a day of its own; its writer can change it, and its writer or an officer can remove it.
+**The game's guild log** holds about the last hundred lines. The addon reads it at login, every 15 minutes and when you open the Guild Log, then keeps and shares what it read, so nothing is lost once the game drops it. The game gives ages in whole hours, and rounds them more for old lines, so those times are approximate ("~19:00") or only a day. The guild news feed (achievements, loot) isn't included, because WoW Forever's server is reported to send none; `/sms status` shows how many news items your game has.
+
+**Timeline.** The addon works out first clears, first raid boss kills, guild bank gold milestones, and round numbers of quests, dungeons and raids done together from the shared records. New members come from the game's guild log. Members reaching level 60 are noted when somebody with the addon is online to see it. Members who were already 60 when the records begin aren't listed. Anyone can add an event with a day of its own; its writer can change it, and its writer or an officer can remove it.
 
 **Visual styles.** WoW Forever, the default, is built from the game's own window and button art. The others are Moonlit Harbor (dark blue), Captain's Chart (ink on paper) and Class Colors (charcoal with your class's color). Changing style takes effect at once.
 

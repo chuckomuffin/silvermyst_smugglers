@@ -656,6 +656,57 @@ test("events: level 60 and joining are kept once, written ones by their writer",
     same(#a.ns.Timeline:Events(), 2, "gone")
 end)
 
+test("the game's guild log is read by many and listed once", function()
+    local net, T = H.Network(), H.START
+    local events = {
+        { "join", "Orsten Vahlamed-", nil, nil, T - 70 * 86400 },
+        { "invite", "Orsten Vahlamed-", "Lil Glen", nil, T - 5000 }, { "join", "Lil Glen", nil, nil, T - 4900 },
+        { "promote", "Orsten Vahlamed", "Lil Glen", "Corsair", T - 3000 }, { "demote", "Orsten Vahlamed", "Lil Glen", "Deckhand", T - 2000 },
+        { "remove", "Orsten Vahlamed", "Old Salt", nil, T - 1500 }, { "quit", "Tam Reed", nil, nil, T - 1000 },
+        { "motd", "x", nil, nil, T - 900 }, { "join", nil, nil, nil, T - 800 },
+    }
+    for i = 1, 6 do table.insert(events, { "join", "New Hand" .. string.char(64 + i), nil, nil, T - 10 * 86400 + i }) end
+    local a, b = Player(net, 1, { events = events }), Player(net, 2, { events = events })
+    a:Login() net:Advance(1700, 1)
+    b.clock = a.clock b:Login() net:Advance(9000, 1)
+    local late = Player(net, 3) -- (whose own list is empty)
+    late:Login() net:Advance(120)
+    for _, c in ipairs({ a, b, late }) do
+        same(#c.ns.Log:Filter({ kind = "g" }), 13, c.first .. " lists each once")
+    end
+    check(Alike(a, b) and Alike(a, late), "same everywhere")
+    -- Weeks later, read again.
+    a.clock, b.clock, late.clock = a.clock + 40 * 86400, b.clock + 40 * 86400, late.clock + 40 * 86400
+    net:Advance(2000, 1)
+    same(#a.ns.Log:Filter({ kind = "g" }), 13, "still once")
+    local titles = {}
+    for _, e in ipairs(a.ns.Log:Entries()) do titles[#titles + 1] = e.title end
+    same(titles[1], "Tam Reed left the guild", "newest first")
+    local all = table.concat(titles, "\n")
+    check(all:find("Orsten Vahlamed promoted Lil Glen to Corsair", 1, true), "promoted") check(all:find("removed Old Salt from", 1, true), "removed")
+    same(#a.ns.Log:Filter({ member = "Lil Glen" }), 4, "by member") same(#a.ns.Log:Filter({ text = "corsair" }), 1, "search")
+    local joins = {}
+    for _, e in ipairs(a.ns.Timeline:Events()) do joins[e.title] = e end
+    check(joins["6 members joined the guild"] and joins["Lil Glen joined the guild"], "joins on the Timeline")
+    same(Count(joins), 3, "and nothing else there")
+    a:Slash("status") check(a:Said("15 lines at the last reading, guild news items: 0"), "status")
+    a.ns.UI:Open(3) net:Advance(2)
+end)
+
+test("a 2.2 copy doesn't chatter over the guild log", function()
+    local net = H.Network()
+    local a = Player(net, 1, { events = { { "join", "Lil Glen", nil, nil, H.START - 9000 } } }):Login()
+    local b = Player(net, 2):Login()
+    b.ns.Store.ORDER, b.ns.Store.SCHEMA.guild = { "locale", "log", "journal", "tx", "bal", "event" }, nil
+    a.ns.Timeline:Save(nil, "Founded", "", "")
+    net:Advance(120)
+    same(Count(b.ns.Store:All("event")), 1, "events still sync")
+    same(Count(a.ns.Store:All("guild")), 1, "read")
+    local before = net.sent
+    a.ns.Sync:Hello(true) b.ns.Sync:Hello(true) net:Advance(30)
+    same(net.sent - before, 2, "two hellos and no more")
+end)
+
 test("a newer version is noticed, both ways, once", function()
     local net = H.Network()
     local a, b, d = Player(net, 1), Player(net, 2), Player(net, 4)
