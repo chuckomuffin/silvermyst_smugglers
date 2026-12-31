@@ -261,7 +261,9 @@ function Client:Env()
     end
     env.ButtonFrameTemplate_HidePortrait, env.ButtonFrameTemplate_HideButtonBar = function() end, function() end
     env.UnitClass = function() return "Shaman", "SHAMAN", 7 end
-    env.RAID_CLASS_COLORS = { SHAMAN = { r = 0, g = 0.44, b = 0.87 } }
+    env.RAID_CLASS_COLORS = { SHAMAN = { r = 0, g = 0.44, b = 0.87 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
+        PRIEST = { r = 1, g = 1, b = 1 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 }, ROGUE = { r = 1, g = 0.96, b = 0.41 },
+        HUNTER = { r = 0.67, g = 0.83, b = 0.45 } }
     env.ERR_GUILD_JOIN_S = "%s has joined the guild."
     env.Settings = {
         RegisterCanvasLayoutCategory = function(frame, name) c.category = { frame, name } return c.category, {} end,
@@ -297,7 +299,55 @@ function Client:Env()
     env.IsGuildLeader = function() return false end
     env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end }
     env.GetNumGuildMembers = function() return #c.opts.roster end
-    env.GetGuildRosterInfo = function(i) return c.opts.roster[i] .. "-", "Deckhand", 5, (c.levels or {})[c.opts.roster[i]] or 30 end -- (as seen in game: a bare dash)
+    env.GetGuildRosterInfo = function(i) 
+        local name = c.opts.roster[i]
+        local m = (c.opts.info or {})[name] or {}
+        return name .. "-", m.rank or "Deckhand", m.rankIndex or 5, (c.levels or {})[name] or m.level or 30, m.class or "Shaman",
+            m.zone or "Westfall", "", "", m.online or false, 0, (m.class or "Shaman"):upper()
+    end
+    -- opts.club: { { name =, profession1Name =, ... } }; opts.talents: per talent set, { { "Arms", 31 }, ... };
+    -- opts.profs: { [slot] = { name, rank, max } }.
+    env.C_Club = {
+        GetGuildClubId = function() return c.opts.club and "77" end,
+        GetClubMembers = function() local t = {} for i in ipairs(c.opts.club) do t[i] = i end return t end,
+        GetMemberInfo = function(_, i) return c.opts.club[i] end,
+    }
+    env.GetClassInfo = function(id) if id == 1 then return "Warrior", "WARRIOR", 1 end end
+    local function Set(id) return (c.opts.talents or {})[id - 500] end
+    env.C_SpecializationInfo = {
+        GetActiveSpecGroup = function() return c.spec or 1 end,
+        GetCombatConfigIDForSpecGroup = function(g) return (c.opts.talents or {})[g] and 500 + g end,
+    }
+    env.C_Traits = {
+        GetConfigInfo = function(id) assert(Set(id)) return { treeIDs = { 9 } } end,
+        GetGroupDisplayInfoByTreeID = function(tree)
+            assert(tree == 9)
+            local t = {}
+            for i, tr in ipairs(c.opts.talents[1]) do t[i] = { groupID = 40 + i, displayName = tr[1] } end
+            return t
+        end,
+        GetGroupCurrencyInfo = function(id, groups)
+            local t = {}
+            for i = #groups, 1, -1 do -- (in no promised order)
+                t[#t + 1] = { traitNodeGroupID = groups[i], currencyInfos = { { spent = Set(id)[groups[i] - 40][2] } } }
+            end
+            return t
+        end,
+    }
+    env.GetProfessions = function()
+        local p = c.opts.profs or {}
+        return p[1] and 1, p[2] and 2, p[3] and 3, p[4] and 4, p[5] and 5
+    end
+    env.GetProfessionInfo = function(i) local p = c.opts.profs[i] return p[1], 1, p[2], p[3], 0, 0, 1 end
+    c.macros = {}
+    env.GetNumMacros = function() return #c.macros, 0 end
+    env.GetMacroIndexByName = function(name) for i, m in ipairs(c.macros) do if m[1] == name then return i end end return 0 end
+    env.CreateMacro = function(name, icon, body, own)
+        assert(not c.combat and #name <= 16 and not own)
+        table.insert(c.macros, { name, icon, body })
+        return #c.macros
+    end
+    env.PickupMacro = function(i) assert(not c.combat and c.macros[i]) c.held = i end -- (as seen in game: a bare dash)
     env.QueryGuildEventLog = function() env.C_Timer.After(0.3, function() c:Fire("GUILD_EVENT_LOG_UPDATE") end) end
     env.GetNumGuildEvents = function() return #(c.opts.events or {}) end
     env.GetNumGuildNews = function() return 0 end -- (as Forever's server answers)

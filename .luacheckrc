@@ -7,6 +7,8 @@ globals = { "SilvermystSmugglersDB", "SilvermystLocalePinMixin", "SLASH_SILVERMY
 read_globals = {
     "ButtonFrameTemplate_HideButtonBar", "ButtonFrameTemplate_HidePortrait", "ERR_GUILD_JOIN_S", "HideUIPanel",
     "GetGuildEventInfo", "GetNumGuildEvents", "GetNumGuildNews", "QueryGuildEventLog",
+    "C_Club", "C_SpecializationInfo", "C_Traits", "Constants", "CreateMacro", "GetClassInfo", "GetFileIDFromPath",
+    "GetMacroIndexByName", "GetNumMacros", "GetProfessionInfo", "GetProfessions", "PickupMacro",
     "RAID_CLASS_COLORS", "Settings", "SettingsPanel", "UnitClass",
     "AddonCompartmentFrame", "BackdropTemplateMixin", "C_AddOns", "C_ChatInfo", "C_GuildInfo", "C_Map", "C_QuestLog", "C_Timer",
     "CanEditOfficerNote", "CinematicDB", "CreateColor", "CreateFrame", "CreateFromMixins", "CreateVector2D", "DEFAULT_CHAT_FRAME",

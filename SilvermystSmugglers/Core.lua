@@ -4,7 +4,7 @@ local ADDON, ns = ...
 local Util = ns.Util
 
 ns.GUILD = "Silvermyst Smugglers"
-ns.VERSION = "2.3.0"
+ns.VERSION = "2.4.0"
 
 local DEFAULTS = {
     cards = "auto",        -- auto: Cinematic's card when it can, else ours; own; off
@@ -84,11 +84,13 @@ local function ReadRoster()
     if n == 0 then return end -- (not loaded yet: keep what we have)
     local new, count, levels = {}, 0, {}
     for i = 1, n do
-        local name, _, _, level = Util.Try(GetGuildRosterInfo, i)
+        local name, rank, rankIndex, level, class, zone, _, _, online, _, file = Util.Try(GetGuildRosterInfo, i)
         name = Util.Name(name)
         if name then
-            levels[name] = tonumber(Util.Plain(level))
-            new[name] = true
+            level = tonumber(level)
+            levels[name] = level
+            new[name] = { rank = rank, rankIndex = rankIndex, level = level, class = class, classFile = file,
+                zone = zone, online = online and true or false }
             count = count + 1
         end
     end
@@ -100,9 +102,10 @@ end
 
 function ns:IsGuildmate(name)
     name = Util.Name(name)
-    return name ~= nil and (roster[name] == true or name == Util.Me())
+    return name ~= nil and (roster[name] ~= nil or name == Util.Me())
 end
 
+function ns:Members() return roster end
 function ns:RosterCount() return rosterCount end
 
 -- Who may edit or remove other people's Locales: the guild master and anyone
@@ -201,7 +204,7 @@ ns:On("GROUP_ROSTER_UPDATE", function() ns:ReadGroup() end)
 -- Chat commands
 ---------------------------------------------------------------------------
 
-local TABS = { bank = 1, locales = 2, log = 3, journal = 4, options = 5 }
+local TABS = { bank = 1, locales = 2, log = 3, journal = 4, roster = 5, options = 6 }
 
 local function Slash(text)
     local cmd, rest = (text or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
@@ -235,7 +238,7 @@ local function Slash(text)
     elseif cmd == "status" then
         ns:Status()
     else
-        ns:Print("/smugglers opens the window. Also: bank, locales, log, timeline, journal, options, mark, sync, card, "
+        ns:Print("/smugglers opens the window. Also: bank, locales, log, timeline, journal, roster, options, mark, sync, card, "
             .. "cards auto/own/off, pins, quiet, status.")
     end
 end
@@ -252,6 +255,7 @@ function ns:Status()
     ns:Print("Sync: " .. ns.Sync:Describe())
     ns:Print("Guild bank: " .. ns.Bank:Describe())
     ns:Print("Game's guild log: " .. ns.GameLog:Describe())
+    ns:Print("Your character: " .. ns.Roster:Describe())
     ns:Print("Cinematic: " .. ns.Card:Describe())
 end
 

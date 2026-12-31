@@ -62,9 +62,35 @@ local function StyleRow(parent, style, y)
     b:SetScript("OnClick", function()
         Set().style = style.id
         W.SetStyle(style.id)
-        UI:Open(5)
+        UI:Open(6)
     end)
     controls[#controls + 1] = b
+end
+
+-- A macro that opens this window, put on the cursor for an action bar. The
+-- one made before is used again.
+local MACRO, BODY = "Smugglers", "/sms"
+local function Shortcut()
+    if InCombatLockdown() then
+        ns:Print("The game doesn't allow this during a fight. Try again afterwards.")
+        return
+    end
+    local index = ns.Util.Try(GetMacroIndexByName, MACRO) or 0
+    if index == 0 then
+        local most = Constants and Constants.MacroConsts and Constants.MacroConsts.MAX_ACCOUNT_MACROS or 120
+        if (ns.Util.Try(GetNumMacros) or 0) >= most then
+            ns:Print("Your general macros are full. Delete one in the game's macro window (/macro) and try again.")
+            return
+        end
+        local icon = ns.Util.Try(GetFileIDFromPath, "Interface\\Icons\\INV_Misc_Coin_02") or "INV_Misc_Coin_02"
+        index = ns.Util.Try(CreateMacro, MACRO, icon, BODY, false) or 0
+    end
+    if index == 0 then
+        ns:Print("The game didn't let the shortcut be made. You can make a macro with the text " .. BODY .. " in /macro.")
+        return
+    end
+    PickupMacro(index)
+    ns:Print("The shortcut is on your cursor. Click a slot on your action bar to put it there.")
 end
 
 local function Build(page)
@@ -116,6 +142,15 @@ local function Build(page)
     Check(right, 16, -312, "Events added to the Timeline", "sayEvent")
     Check(right, 16, -338, "A newer version of this addon", "sayUpdate")
 
+    Heading(right, "Action bar", 16, -372)
+    local bar = W.Button(right, "Make a shortcut", 130, Shortcut)
+    bar:SetPoint("TOPLEFT", 16, -398)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", Shortcut)
+    local how = W.Text(right, 11, "soft")
+    how:SetPoint("LEFT", bar, "RIGHT", 10, 0)
+    how:SetText("Then click a slot on your action bar.")
+
     local sync = W.Button(right, "Sync now", 100, function() ns.Sync:Hello(true) end)
     sync:SetPoint("BOTTOMLEFT", 16, 14)
 end
@@ -128,7 +163,7 @@ local function Refresh()
     version:Color(newest and "gold" or "text")
 end
 
-UI:AddTab(5, Build, Refresh, {})
+UI:AddTab(6, Build, Refresh, {})
 
 ns:On("PLAYER_LOGIN", function()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
@@ -139,7 +174,7 @@ ns:On("PLAYER_LOGIN", function()
     b:SetText("Open Silvermyst Smugglers options")
     b:SetScript("OnClick", function()
         if SettingsPanel and not InCombatLockdown() then pcall(HideUIPanel, SettingsPanel) end
-        UI:Open(5)
+        UI:Open(6)
     end)
     pcall(function()
         Settings.RegisterAddOnCategory((Settings.RegisterCanvasLayoutCategory(panel, "Silvermyst Smugglers")))

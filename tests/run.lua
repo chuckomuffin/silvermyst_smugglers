@@ -500,11 +500,11 @@ test("every tab opens, empty and full, and every command answers", function()
     local net = H.Network()
     local bank = { money = 1234567, log = { { "deposit", "Lil Glen", 100000, H.START - 5 * HOUR } } }
     local a = Player(net, 1, { bank = bank, unknownEvents = { GUILDBANKFRAME_OPENED = true } }):Login()
-    for i = 1, 5 do a.ns.UI:Open(i) net:Advance(1) end
+    for i = 1, 6 do a.ns.UI:Open(i) net:Advance(1) end
     a:OpenBank() net:Advance(4)
     a.ns.Locales:Save(nil, { map = 1, x = 0.2, y = 0.2, name = "Cove" })
     a.ns.Journal:Save(nil, "One", LONG)
-    for i = 1, 5 do a.ns.UI:Open(i) net:Advance(1) end
+    for i = 1, 6 do a.ns.UI:Open(i) net:Advance(1) end
     a:Slash("mark")
     a.ns.UI:ShowLocale(a.ns.Locales:List()[1].key)
     a:Slash("timeline") a:Slash("options") a:Slash("status") a:Slash("help") a:Slash("pins") a:Slash("quiet") a:Slash("cards own") a:Slash("sync") a:Slash("card")
@@ -519,7 +519,7 @@ test("every style repaints an open window and keeps what's being written", funct
     local net = H.Network()
     local a = Player(net, 1):Login()
     same(a.ns.Widgets.style.id, "forever", "the default")
-    a.ns.UI:Open(4) a.ns.UI:Open(3) a.ns.UI:ShowTimeline() a.ns.UI:Open(5)
+    a.ns.UI:Open(4) a.ns.UI:Open(3) a.ns.UI:ShowTimeline() a.ns.UI:Open(6)
     a.ns.UI:EditLocale(nil, { map = 1, x = 0.5, y = 0.5 })
     local box
     for _, f in ipairs(a.frames) do if f.kind == "EditBox" and f:GetText() == "" then box = box or f end end
@@ -529,7 +529,7 @@ test("every style repaints an open window and keeps what's being written", funct
         a.ns.Widgets.SetStyle(style.id)
         seen[table.concat(box.color, ",")] = true
         same(a.env.SilvermystSmugglersWindow.fill == nil, style.native or false, style.id .. " window")
-        for i = 1, 5 do a.ns.UI:Open(i) end
+        for i = 1, 6 do a.ns.UI:Open(i) end
     end
     same(box:GetText(), "half a name", "kept")
     check(Count(seen) >= 3, "texts recolored")
@@ -560,7 +560,7 @@ test("options are saved, and the old notice switch carries over", function()
     local a = Player(net, 1, { db = { settings = { announce = false } } }):Login()
     local s = a.ns.db.settings
     check(not s.sayLocale and not s.sayLog and s.sayEvent and s.announce == nil, "carried over")
-    a.ns.UI:Open(5)
+    a.ns.UI:Open(6)
     local function Click(label)
         for _, f in ipairs(a.frames) do if f.label and f.label.text == label then f:Click() return end end
         error("no button " .. label)
@@ -656,6 +656,66 @@ test("events: level 60 and joining are kept once, written ones by their writer",
     same(#a.ns.Timeline:Events(), 2, "gone")
 end)
 
+local TREES = { { { "Arms", 31 }, { "Fury", 20 }, { "Protection", 0 } }, { { "Arms", 0 }, { "Fury", 5 }, { "Protection", 41 } } }
+
+test("the roster joins what the game tells with what members share", function()
+    local net = H.Network()
+    local club = {
+        { name = "Orsten Vahlamed", profession1Name = "Mining", profession1Rank = 210, profession2Name = "Smithing", profession2Rank = 240 },
+        { name = "Brother Bonky", profession1Name = "Alchemy", profession1Rank = 120 }, {},
+        { name = "Far Away", level = 44, guildRank = "Corsair", guildRankOrder = 3, classID = 1 },
+    }
+    local info = { ["Orsten Vahlamed"] = { level = 60, class = "Warrior", rank = "Commodore", rankIndex = 0, online = true } }
+    local profs = { [1] = { "Mining", 200, 225 }, [2] = { "Smithing", 240, 300 }, [5] = { "Cooking", 150, 225 } }
+    local a = Player(net, 1, { talents = TREES, profs = profs, info = info, club = club }):Login()
+    local b = Player(net, 2, { info = info, club = club }):Login()
+    net:Advance(60)
+    local function Of(c, name) for _, m in ipairs(c.ns.Roster:Members()) do if m.name == name then return m end end end
+    same(#b.ns.Roster:Members(), 6, "everyone, and who only the guild window lists")
+    local m, R = Of(b, "Orsten Vahlamed"), b.ns.Roster
+    same(R:TalentText(m.talents), "31/20/0  Arms", "talents shared") same(R:TalentText(m.other), "0/5/41  Protection", "second set")
+    same(R:ProfText(m), "Mining 210, Smithing 240", "the higher skill") same(m.profs[3].name .. m.profs[3].rank, "Cooking150", "cooking")
+    same(m.level .. m.class .. m.rank, "60WarriorCommodore", "from the game")
+    same(R:ProfText(Of(b, "Brother Bonky")), "Alchemy 120", "without their addon's word") check(not Of(b, "Brother Bonky").talents, "no talents")
+    same(Of(b, "Far Away").class .. Of(b, "Far Away").level, "Warrior44", "offline member")
+    -- Skills going up one by one are not a message each.
+    local before = a.ns.Store:Get("char", next(a.ns.Store:All("char"))).ver
+    for i = 1, 20 do profs[1][2] = 210 + i a:Fire("SKILL_LINES_CHANGED") net:Advance(5) end
+    net:Advance(130)
+    local rec = a.ns.Store:Get("char", next(a.ns.Store:All("char")))
+    check(rec.ver > before and rec.profs:find("Mining=230", 1, true), "the last one is told")
+    a.spec = 2 a:Fire("ACTIVE_TALENT_GROUP_CHANGED") net:Advance(130)
+    same(R:TalentText(Of(b, "Orsten Vahlamed").talents), "0/5/41  Protection", "switched")
+    check(Alike(a, b), "same everywhere")
+    a:Slash("status") check(a:Said("talents Arms=0/Fury=5/Protection=41; professions Mining=230=225"), "status")
+    -- The tab.
+    b.ns.UI:Open(5) net:Advance(1)
+    local function Rows()
+        local out = {}
+        for _, f in ipairs(b.frames) do if f.item and f.cells and f.shown then out[#out + 1] = f.item.name end end
+        return out
+    end
+    same(#Rows(), 6, "rows") same(Rows()[1], "Orsten Vahlamed", "highest level first")
+    for _, f in ipairs(b.frames) do if f.text and type(f.text) == "table" and f.text.text == "Name" then f:Click() end end
+    same(Rows()[1], "Brother Bonky", "by name")
+    for _, f in ipairs(b.frames) do
+        if f.kind == "EditBox" and f.scripts.OnTextChanged and f.w == 190 then f:SetText("COOK") f:Run("OnTextChanged") end
+    end
+    same(table.concat(Rows(), ","), "Orsten Vahlamed", "search finds a profession")
+end)
+
+test("the action bar shortcut is made once and put on the cursor", function()
+    local a = Player(H.Network(), 1):Login()
+    a.ns.UI:Open(6)
+    local function Press() for _, f in ipairs(a.frames) do if f.label and f.label.text == "Make a shortcut" then f:Click() end end end
+    a.combat = true Press() same(#a.macros, 0, "not in a fight") check(a:Said("during a fight"), "says so")
+    a.combat = false Press() Press()
+    same(#a.macros, 1, "one") same(a.macros[1][3], "/sms", "opens the window") same(a.held, 1, "on the cursor")
+    a.macros, a.held = {}, nil
+    for i = 1, 120 do a.macros[i] = { "m" .. i } end
+    Press() check(a:Said("macros are full") and not a.held, "full")
+end)
+
 test("the game's guild log is read by many and listed once", function()
     local net, T = H.Network(), H.START
     local events = {
@@ -729,7 +789,7 @@ test("a newer version is noticed, both ways, once", function()
             same(w.news:IsShown(), c == a, style.id .. " button")
         end
     end
-    a.ns.UI:Open(5)
+    a.ns.UI:Open(6)
     for _, bad in ipairs({ "9", "9.9", "9.9.9x", "99999.0.0", "|cff.1.1", "" }) do a.ns.Update:Heard(bad, "x") end
     same(a.ns.Update:Available(), "2.10.0", "nonsense ignored")
     local later = Back(a) net:Advance(20)

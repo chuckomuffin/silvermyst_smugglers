@@ -6,7 +6,7 @@ local W = ns.Widgets
 local UI = { tabs = {} }
 ns.UI = UI
 
-local TABS = { "Guild Bank", "Locales", "Guild Log", "RP Journal", "Options" }
+local TABS = { "Guild Bank", "Locales", "Guild Log", "RP Journal", "Roster", "Options" }
 local window, current
 
 -- Each tab's file adds itself: build(page) makes it, refresh() fills it, and
@@ -54,11 +54,11 @@ local function Build()
     close:SetPoint("TOPRIGHT", -16, -14)
     window.newer = W.Text(window, 13, "text")
     window.newer:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 14, 3)
-    window.news = W.Button(window, "Get the update", 130, function() UI:Open(5) end)
+    window.news = W.Button(window, "Get the update", 130, function() UI:Open(6) end)
 
     window.buttons, window.pages = {}, {}
     for i, name in ipairs(TABS) do
-        local b = W.Button(window, name, 120, function() UI:Open(i) end)
+        local b = W.Button(window, name, 106, function() UI:Open(i) end)
         b:SetFrameLevel(window:GetFrameLevel() + 10) -- (above the game's window art, below)
         window.buttons[i] = b
     end
@@ -90,7 +90,7 @@ local function Build()
         close:SetShown(not style.native)
         if style.native then window:SetBackdrop(nil) end
         local top = style.tabsTop or -50
-        for i, b in ipairs(window.buttons) do b:SetPoint("TOPLEFT", 20 + (i - 1) * 126, top) end
+        for i, b in ipairs(window.buttons) do b:SetPoint("TOPLEFT", 20 + (i - 1) * 110, top) end
         window.news:SetPoint("TOPRIGHT", -20, top)
         for _, page in pairs(window.pages) do page:SetPoint("TOPLEFT", 20, style.pageTop or -86) end
         ShowNews()

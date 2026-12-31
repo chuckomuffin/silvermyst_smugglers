@@ -71,6 +71,11 @@ end
 
 local ROSTER = { "Orsten Vahlamed", "Brother Bonky", "Sharon Matitz", "Lil Glen", "Rex Ironsight" }
 local now = H.START
+local function One(level, class, rank, rankIndex, online) return { level = level, class = class, rank = rank, rankIndex = rankIndex, online = online } end
+local INFO = { ["Orsten Vahlamed"] = One(60, "Warrior", "Commodore", 0, true), ["Brother Bonky"] = One(41, "Priest", "Quartermaster", 1, true),
+    ["Sharon Matitz"] = One(33, "Mage", "Deckhand", 5), ["Lil Glen"] = One(60, "Rogue", "Quartermaster", 1, true), ["Rex Ironsight"] = One(52, "Hunter", "Corsair", 3) }
+local CLUB = { { name = "Sharon Matitz", profession1Name = "Tailoring", profession1Rank = 180, profession2Name = "Enchanting", profession2Rank = 155 },
+    { name = "Rex Ironsight", profession1Name = "Skinning", profession1Rank = 240 } }
 local log, net = {}, H.Network()
 math.randomseed(11)
 local balance, series = 1800000, {}
@@ -85,7 +90,8 @@ for d = 400, 1, -1 do
         series[#series + 1] = { at, balance }
     end
 end
-local c = H.Client(net, { first = "Orsten", surname = "Vahlamed", roster = ROSTER, bank = { money = balance, log = log }, events = {
+local c = H.Client(net, { first = "Orsten", surname = "Vahlamed", roster = ROSTER, bank = { money = balance, log = log }, info = INFO, club = CLUB, profs = { { "Mining", 288, 300 }, { "Blacksmithing", 300, 300 },
+    [5] = { "Cooking", 210, 225 } }, talents = { { { "Arms", 31 }, { "Fury", 20 }, { "Protection", 0 } } }, events = {
     { "join", "Rex Ironsight", nil, nil, now - 40 * DAY }, { "invite", "Orsten Vahlamed", "Sharon Matitz", nil, now - 2 * DAY - 7200 },
     { "join", "Sharon Matitz", nil, nil, now - 2 * DAY - 3600 }, { "promote", "Orsten Vahlamed", "Lil Glen", "Quartermaster", now - 20 * HOUR },
     { "quit", "Tam Reed", nil, nil, now - 5 * HOUR }, { "remove", "Orsten Vahlamed", "Old Salt", nil, now - 4 * DAY } } }):Login()
@@ -117,6 +123,12 @@ c.ns.GameLog:Ask()
 net:Advance(3)
 c.ns.Store:Put("event", "j1", { author = "Rex Ironsight", kind = "j", title = "Rex Ironsight joined the guild", desc = "", icon = "", time = now - 40 * DAY })
 
+local function Char(name, talents, profs)
+    c.ns.Store:Put("char", "c" .. c.ns.Util.Hex(c.ns.Util.Hash(name)), { author = name, talents = talents, other = "", profs = profs })
+end
+Char("Brother Bonky", "Discipline=5/Holy=27/Shadow=0", "Herbalism=190=225/Alchemy=205=225/First Aid=150=225")
+Char("Lil Glen", "Assassination=8/Combat=43/Subtlety=0", "Skinning=300=300/Leatherworking=300=300")
+net:Advance(30)
 local function Page(name, root, note)
     for _, f in ipairs(c.frames) do if f.scripts.OnSizeChanged and f:Rect() and f.shown then f:Run("OnSizeChanged", f:GetWidth(), f:GetHeight()) end end
     local f = assert(io.open(out .. "/" .. name .. ".html", "w"))
@@ -133,7 +145,7 @@ end
 for _, style in ipairs(c.ns.Widgets.STYLES) do
     c.ns.db.settings.style = style.id
     c.ns.Widgets.SetStyle(style.id)
-    for i, name in ipairs({ "bank", "locales", "log", "journal", "options" }) do
+    for i, name in ipairs({ "bank", "locales", "log", "journal", "roster", "options" }) do
         UI:Open(i)
         if i == 2 then UI:ShowLocale(hold) end
         if i == 3 then Click("All entries") end
