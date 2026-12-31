@@ -38,6 +38,10 @@ The window has a search box (matches names, class, race, spec and professions, o
 
 The more officers and members run the addon, the more complete and current everyone's copy is.
 
+## Guild server (optional)
+
+Addons can't reach the internet, so on their own members only learn about each other while online at the same time. The optional guild server in [`ledger-sync/`](ledger-sync/README.md) keeps one shared copy for the whole guild: it runs in a Docker container, and each member runs a small uploader app next to the game that sends their SavedVariables to it and downloads everyone's merged data into `ServerData.lua`, which the addon loads on the next login or `/reload`.
+
 ## Game version
 
 Targets the **WoW Forever** client, patch 1.60.1, **Interface 16001** (from the [warcraft.wiki.gg build list](https://warcraft.wiki.gg/wiki/Public_client_builds)). The `.toc` also lists Classic Era (11509), and the code falls back to older API names where Forever might differ. If a Forever patch changes the interface number and the addon shows as "out of date", update the first line of `SilvermystLedger.toc` or tick "Load out of date AddOns".

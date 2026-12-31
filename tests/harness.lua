@@ -6,7 +6,7 @@
 local Harness = {}
 
 local ADDON_DIR = "SilvermystLedger/"
-local FILES = { "Util.lua", "Core.lua", "Self.lua", "Roster.lua", "Sync.lua", "Bank.lua", "UI.lua" }
+local FILES = { "Util.lua", "Core.lua", "Self.lua", "Roster.lua", "Sync.lua", "Bank.lua", "ServerImport.lua", "UI.lua" }
 
 -- Frames accept any method call; only scripts, events and shown state matter.
 local function NewFrame(client)

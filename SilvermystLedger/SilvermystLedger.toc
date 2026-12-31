@@ -12,4 +12,6 @@ Self.lua
 Roster.lua
 Sync.lua
 Bank.lua
+ServerData.lua
+ServerImport.lua
 UI.lua
