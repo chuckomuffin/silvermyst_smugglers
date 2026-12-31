@@ -183,7 +183,7 @@ test("the money log is read once per line, whoever reads it", function()
     local a, b = Player(net, 1, { bank = bank }), Player(net, 2, { bank = bank })
     a:Login() a:OpenBank()
     net:Advance(4)
-    same(#a.ns.Bank:Lines(), 6, "lines a read")
+    same(#a.ns.Bank:Lines(), 7, "lines a read")
     a:CloseBank() a:Logout()
     -- b, who never met a, reads the same log 50 minutes later, after one more.
     b.clock = now + 3000
@@ -191,19 +191,19 @@ test("the money log is read once per line, whoever reads it", function()
     bank.money = 5005000
     b:Login() b:OpenBank()
     net:Advance(4)
-    same(#b.ns.Bank:Lines(), 7, "lines b read")
+    same(#b.ns.Bank:Lines(), 8, "lines b read")
     b:Fire("GUILDBANK_UPDATE_MONEY")
     net:Advance(4)
-    same(#b.ns.Bank:Lines(), 7, "reading again adds nothing")
+    same(#b.ns.Bank:Lines(), 8, "reading again adds nothing")
     b:CloseBank()
     Back(a)
     net:Advance(60)
     check(Alike(a, b), "same records")
-    same(#a.ns.Bank:Lines(), 7, "merged for a")
-    same(#b.ns.Bank:Lines(), 7, "merged for b")
+    same(#a.ns.Bank:Lines(), 8, "merged for a")
+    same(#b.ns.Bank:Lines(), 8, "merged for b")
     local t = a.ns.Bank:Totals()
     same(t.all.into, 215000, "all in")
-    same(t.all.out, 40700, "all out")
+    same(t.all.out, 1040700, "all out")
     check(#t.months >= 2, "months apart")
     local into = 0
     for _, y in ipairs(t.years) do into = into + y.into end
@@ -810,6 +810,85 @@ local function Storied(keep, opts)
     return net, a, b, key
 end
 local function Shows(c, slot) return c:Tip(c.bags[slot].guid, c.bags[slot].id):find("Widow's Kiss", 1, true) ~= nil end
+
+local function Titles(c, kind)
+    local out = {}
+    for _, e in ipairs(c.ns.Timeline:Events()) do if e.kind == kind then out[#out + 1] = e.title end end
+    return table.concat(out, "; ")
+end
+
+test("bank tabs bought are in the Timeline, once each", function()
+    local net, now = H.Network(), H.START
+    local bank = { money = 5000000, tabs = 3, log = {
+        { "buyTab", "Rex Ironsight", 0, now - 60 * HOUR },
+        { "deposit", "Lil Glen", 100000, now - 30 * HOUR },
+        { "withdrawForTab", "Orsten Vahlamed", 2500000, now - 5 * HOUR }, { "buyTab", "Orsten Vahlamed", 0, now - 5 * HOUR },
+        { "withdrawForTab", "Orsten Vahlamed", 5000000, now - 5 * HOUR }, { "buyTab", "Orsten Vahlamed", 5000000, now - 5 * HOUR },
+    } }
+    local a, b = Player(net, 1, { bank = bank, officer = true }), Player(net, 2, { bank = bank })
+    a:Login() b:Login() a:OpenBank() net:Advance(4)
+    local WANT = "Orsten Vahlamed bought guild bank tab 3; Orsten Vahlamed bought guild bank tab 2; Rex Ironsight bought guild bank tab 1"
+    local function Sorted(c) local t = c.ns.Util.Split(Titles(c, "t"), "; ") table.sort(t) return table.concat(t, "; ") end
+    local want = a.ns.Util.Split(WANT, "; ") table.sort(want) want = table.concat(want, "; ")
+    same(Sorted(a), want, "bought before the addon looked")
+    same(math.floor((now - a.ns.Store:Get("event", "tab1").time) / HOUR), 59, "on its day")
+    same(a.ns.Bank:Totals().all.out, 7500000, "each cost counted once")
+    net:Advance(20) b:OpenBank() net:Advance(20)
+    same(Sorted(b), want, "read by another too: once") check(Alike(a, b), "alike")
+    -- Bought in front of us, with the log slow or silent about it.
+    a.env.BuyGuildBankTab() bank.tabs = 4 a:Fire("GUILDBANK_UPDATE_TABS") net:Advance(20)
+    check(Titles(b, "t"):find("Orsten Vahlamed bought guild bank tab 4", 1, true), "by its buyer at once")
+    -- Bought unseen, and gone from the log.
+    b:CloseBank() bank.tabs = 5 net:Advance(5) b:OpenBank() net:Advance(5)
+    check(Titles(b, "t"):find("Guild bank tab 5 was bought", 1, true), "noticed")
+    table.insert(bank.log, { "buyTab", "Lil Glen", 100, a.clock - 10 }) a:Fire("GUILDBANK_UPDATE_MONEY") net:Advance(20)
+    check(Titles(b, "t"):find("Lil Glen bought guild bank tab 5", 1, true) and not Titles(b, "t"):find("was bought", 1, true), "the log knows better")
+    check(a.ns.Timeline:Delete("tab5"), "an officer removes one") b:Fire("GUILDBANK_UPDATE_MONEY") net:Advance(20)
+    check(not Titles(a, "t"):find("tab 5", 1, true), "and it stays removed")
+    a:Slash("status") check(a:Said("5 tabs, tab lines: buyTab 0; withdrawForTab 2500000"), "status")
+    a.ns.UI:ShowTimeline()
+end)
+
+test("the tabard's designs and changes are in the Timeline", function()
+    local function Design(style, shade)
+        return { emblemStyle = style, emblemFileID = 5, backgroundColor = { r = 0, g = 0.08, b = shade or 0.35 },
+            borderColor = { r = 0.75, g = 0.75, b = 0.75 }, emblemColor = { r = 0.85, g = 0.65, b = 0.1 } }
+    end
+    local net = H.Network()
+    local a, b = Player(net, 1, { officer = true }), Player(net, 2)
+    a:Login() b:Login() net:Advance(400, 0.5)
+    local function New(d, by)
+        if by then by:Fire("TABARD_SAVE_PENDING") net:Advance(1) end
+        net.tabard = d
+        a:Fire("GUILDTABARD_UPDATE") b:Fire("GUILDTABARD_UPDATE") net:Advance(100, 0.5)
+    end
+    same(Titles(a, "c"), "", "none yet")
+    New(Design(12), a)
+    same(Titles(b, "c"), "Orsten Vahlamed designed the guild tabard", "made")
+    for _, e in ipairs(b.ns.Timeline:Events()) do
+        if e.kind == "c" then same(e.desc, "Emblem 12 in gold on dark blue, with a silver border", "in words") end
+    end
+    New(Design(13)) New(Design(13))
+    same(Titles(b, "c"), "The guild tabard was changed; Orsten Vahlamed designed the guild tabard", "changed, by nobody we saw")
+    New(Design(12), a) New(Design(13), a)
+    local _, n = Titles(b, "c"):gsub("Orsten Vahlamed changed", "") same(n, 2, "back and forth: both") check(Alike(a, b), "alike")
+    local top = a.ns.Timeline:Events()[1]
+    check(a.ns.Timeline:Delete(top.key), "removed") New(Design(13))
+    _, n = Titles(b, "c"):gsub("changed", "") same(n, 2, "and stays removed")
+    net.tabard = nil a:Fire("GUILDTABARD_UPDATE") net:Advance(100, 0.5)
+    _, n = Titles(a, "c"):gsub("changed", "") same(n, 2, "no answer isn't a change")
+    a:Slash("status") check(a:Said("no design told"), "status")
+
+    -- A design from before the addon isn't an event; the change after it is, even seen by two apart.
+    net = H.Network() net.tabard = Design(20)
+    a, b = Player(net, 1), Player(net, 2)
+    a:Login() b:Login() net:Advance(200, 0.5)
+    same(Titles(a, "c"), "", "its day isn't known")
+    b:Logout() New(Design(21)) a:Logout()
+    b.clock = a.clock b.ns = nil b = Back(b) net:Advance(200, 0.5)
+    a = Back(a) net:Advance(200, 0.5)
+    same(Titles(a, "c"), "The guild tabard was changed", "one") same(Titles(b, "c"), "The guild tabard was changed", "for both")
+end)
 
 test("a story is written in the window and shows in the tooltip", function()
     local net = H.Network()

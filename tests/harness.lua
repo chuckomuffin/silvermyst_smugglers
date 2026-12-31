@@ -298,7 +298,8 @@ function Client:Env()
     env.IsInGuild = function() return c.guild ~= nil end
     env.GetGuildInfo = function() return c.guild, "Deckhand", 3 end
     env.IsGuildLeader = function() return false end
-    env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end }
+    env.C_GuildInfo = { GuildRoster = function() end, CanEditOfficerNote = function() return c.opts.officer or false end,
+        GetGuildTabardInfo = function() return c.net.tabard end }
     env.GetNumGuildMembers = function() return #c.opts.roster end
     env.GetGuildRosterInfo = function(i)
         local name = c.opts.roster[i]
@@ -405,6 +406,9 @@ function Client:Env()
         assert(tab == 9, "the money log is the tab after the last")
         env.C_Timer.After(0.3, function() c:Fire("GUILDBANKLOG_UPDATE") end)
     end
+    env.GetNumGuildBankTabs = function() return c.bank.tabs or 0 end
+    env.GetGuildBankTabCost = function() return 1000000 end
+    env.BuyGuildBankTab = function() end
     env.GetNumGuildBankMoneyTransactions = function() return #c.bank.log end
     -- c.bank.log: { kind, name, amount, at }; the game tells whole hours of age.
     env.GetGuildBankMoneyTransaction = function(i)

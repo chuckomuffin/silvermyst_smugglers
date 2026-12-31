@@ -16,15 +16,18 @@ local Bank = {}
 ns.Bank = Bank
 
 local HOUR, DAY = 3600, 86400
-local KINDS = { deposit = "d", withdraw = "w", repair = "r", withdrawForTab = "t" }
+local KINDS = { deposit = "d", withdraw = "w", repair = "r", withdrawForTab = "t", buyTab = "t" }
 Bank.KIND_NAMES = { d = "Deposit", w = "Withdrawal", r = "Repairs", t = "Bank tab" }
 
 local open = false
 local lastScan, lastLines
+local tabLines = {}             -- the log's lines about tabs, as the game gave them
+local buying                    -- { time, count, cost }: this player just bought a tab
 
 function Bank:Describe()
     if not GetNumGuildBankMoneyTransactions then return "this client has no guild bank money log" end
-    return lastScan and ("read " .. (Util.Now() - lastScan) .. " s ago, " .. lastLines .. " log lines")
+    return lastScan and ("read " .. (Util.Now() - lastScan) .. " s ago, " .. lastLines .. " log lines, "
+        .. (Util.Try(GetNumGuildBankTabs) or "?") .. " tabs, tab lines: " .. (tabLines[1] and table.concat(tabLines, "; ") or "none"))
         or "not opened this session"
 end
 
@@ -134,24 +137,110 @@ function Bank:AddScan(entries, scan)
     return #fresh
 end
 
+---------------------------------------------------------------------------
+-- Tabs. Which tab a line of the log is about isn't said, but tabs are only
+-- ever added: the newest purchase is the highest tab, the one before it the
+-- next, and so on. Each tab is one event of the Timeline, under one key.
+---------------------------------------------------------------------------
+
+local KNOWN, UNSURE = "INV_Misc_Bag_10", "INV_Misc_Bag_09" -- (the icon also tells which of the two it is)
+
+local function NoteTab(tab, icon, time, title, desc)
+    local key = "tab" .. tab
+    local old = ns.Store:Get("event", key)
+    if old and (old.deleted == 1 or old.icon == KNOWN or icon == UNSURE) then return end
+    ns.Store:Put("event", key, { author = ns.GUILD, kind = "t", title = title, desc = desc, icon = icon, time = time })
+end
+
+local function NoteBuyer(tab, name, time, cost)
+    NoteTab(tab, KNOWN, time, name .. " bought guild bank tab " .. tab, (cost or 0) > 0 and "For " .. Util.Money(cost) or "")
+end
+
+-- The log can tell one purchase in two lines: what was taken from the guild's
+-- gold, and the tab. raw: { kind, name, amount, lo, hi }, as the log has them.
+-- Returns the purchases, newest first.
+local function Purchases(raw)
+    local out = {}
+    for i = #raw, 1, -1 do
+        local l, p = raw[i], out[#out]
+        if p and not p.both and p.kind ~= l.kind and p.name == l.name and p.hi == l.hi then
+            p.both, p.amount = true, math.max(p.amount, l.amount)
+        else
+            out[#out + 1] = { kind = l.kind, name = l.name, amount = l.amount, lo = l.lo, hi = l.hi }
+        end
+    end
+    return out
+end
+
+local function ReadTabs(purchases)
+    local count, now = Util.Try(GetNumGuildBankTabs), Util.Now()
+    if type(count) ~= "number" then return end
+    if buying and count > buying.count then
+        NoteBuyer(count, Util.Me(), buying.time, buying.cost)
+        buying = nil
+    end
+    local before = ns.db.bankTabs
+    local tab = count
+    for _, p in ipairs(purchases) do
+        -- (A line from before we last counted isn't about a tab added since.)
+        if before and p.hi < before.time then tab = math.min(tab, before.count) end
+        if tab < 1 then break end
+        NoteBuyer(tab, p.name, math.min(p.hi, now), p.amount)
+        tab = tab - 1
+    end
+    -- More tabs than last time, and the log doesn't say how.
+    if before then
+        for new = before.count + 1, count do
+            NoteTab(new, UNSURE, now, "Guild bank tab " .. new .. " was bought", "Some time after " .. date("%b %d, %Y", before.time))
+        end
+    end
+    if not before or count >= before.count then ns.db.bankTabs = { count = count, time = now } end
+end
+
+ns:Listen("ready", function()
+    if not hooksecurefunc or not BuyGuildBankTab then return end
+    hooksecurefunc("BuyGuildBankTab", function()
+        if ns:Active() then
+            buying = { time = Util.Now(), count = Util.Try(GetNumGuildBankTabs) or 0, cost = Util.Try(GetGuildBankTabCost) }
+        end
+    end)
+end)
+
 local function ReadLog()
     if not open or not ns:Active() then return end
     local now = Util.Now()
-    local entries = {}
+    local entries, raw = {}, {}
+    tabLines = {}
     for i = 1, Util.Try(GetNumGuildBankMoneyTransactions) or 0 do
         local kind, name, amount, years, months, days, hours = Util.Try(GetGuildBankMoneyTransaction, i)
         name = Util.Name(name)
         amount = tonumber(amount)
-        if KINDS[kind] and name and amount and amount > 0 then
+        local isTab = name and (kind == "buyTab" or kind == "withdrawForTab")
+        if isTab or KINDS[kind] and name and amount and amount > 0 then
             local age = ((years or 0) * 365 + (months or 0) * 30 + (days or 0)) * DAY + (hours or 0) * HOUR
             -- (Months and years are rounded by the game: allow for it.)
             local slack = ((years or 0) * 6 + (months or 0)) * DAY
-            entries[#entries + 1] = { kind = KINDS[kind], name = name, amount = amount,
+            local line = { kind = KINDS[kind], name = name, amount = amount or 0,
                 lo = now - age - HOUR - slack, hi = now - age + slack }
+            if isTab then
+                line.kind = kind
+                raw[#raw + 1] = line
+                tabLines[#tabLines + 1] = kind .. " " .. tostring(amount)
+            else
+                entries[#entries + 1] = line
+            end
+        end
+    end
+    -- On Forever tabs are paid from the guild's gold, whichever way the log puts it.
+    local purchases = Purchases(raw)
+    for _, p in ipairs(purchases) do
+        if p.amount > 0 then
+            entries[#entries + 1] = { kind = "t", name = p.name, amount = p.amount, lo = p.lo, hi = p.hi }
         end
     end
     lastScan, lastLines = now, #entries
     Bank:AddScan(entries, (Util.Me() or "?") .. " " .. now)
+    ReadTabs(purchases)
 end
 
 -- One balance is kept per hour (the latest), and only when it changed or the
@@ -190,6 +279,7 @@ ns:On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(kind) if kind == GUILD_B
 ns:On("GUILDBANKFRAME_OPENED", Opened)
 ns:On("GUILDBANKFRAME_CLOSED", Closed)
 ns:On("GUILDBANK_UPDATE_MONEY", function() if open then Refresh() end end)
+ns:On("GUILDBANK_UPDATE_TABS", function() if open then Refresh() end end)
 ns:On("GUILDBANKLOG_UPDATE", ReadLog)
 
 ---------------------------------------------------------------------------

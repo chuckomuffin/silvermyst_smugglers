@@ -119,6 +119,10 @@ c.ns.Journal:Save(nil, "A letter I did not send", "You asked where the money com
 
 c.ns.Timeline:Save(nil, "The guild charter was signed", "2026-11-04", "Eleven signatures, one of them legible.")
 c.ns.Store:Put("event", "l1", { author = "Lil Glen", kind = "l", title = "Lil Glen reached level 60", desc = "", icon = "", time = now - 9 * DAY })
+c.ns.Store:Put("event", "tab1", { author = c.ns.GUILD, kind = "t", title = "Orsten Vahlamed bought guild bank tab 1", desc = "For 100g", icon = "INV_Misc_Bag_10", time = now - 2 * HOUR })
+for i, d in ipairs({ "none", "12.001459.bfbfbf.d9a61a" }) do
+    c.ns.Store:Put("event", "c" .. i, { author = c.ns.GUILD, kind = "c", title = i == 2 and "Orsten Vahlamed" or "", desc = "", icon = d, time = now - (3 - i) * HOUR })
+end
 c.ns.GameLog:Ask()
 net:Advance(3)
 c.ns.Store:Put("event", "j1", { author = "Rex Ironsight", kind = "j", title = "Rex Ironsight joined the guild", desc = "", icon = "", time = now - 40 * DAY })

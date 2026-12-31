@@ -46,6 +46,11 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 
 **The game's guild log** holds about the last hundred lines. The addon reads it at login, every 15 minutes and when you open the Guild Log, then keeps and shares what it read, so nothing is lost once the game drops it. The game gives ages in whole hours, and rounds them more for old lines, so those times are approximate ("~19:00") or only a day. The guild news feed (achievements, loot) isn't included, because WoW Forever's server is reported to send none; `/sms status` shows how many news items your game has.
 
+**Bank tabs and the tabard.** Both go into the Timeline.
+
+- *Bank tabs*: read from the money log when somebody with the addon opens the guild bank, so a purchase made earlier is still found while the log holds it. On WoW Forever tabs are paid from the guild's gold, so the cost also counts as a withdrawal.
+- *The tabard*: the game tells only the design of the moment. A new design is noted when a copy of the addon sees it differ from the last one, with the guild master's name if they had the addon on while saving it, and otherwise dated to when it was noticed. A design from before the addon first saw the tabard has no known day, so it isn't listed: add it by hand if you like.
+
 **Timeline.** The addon works out first clears, first raid boss kills, guild bank gold milestones, and round numbers of quests, dungeons and raids done together from the shared records. New members come from the game's guild log. Members reaching level 60 are noted when somebody with the addon is online to see it. Members who were already 60 when the records begin aren't listed. Anyone can add an event with a day of its own; its writer can change it, and its writer or an officer can remove it.
 
 **Roster.** The game tells the addon everyone's level, rank, class and two main professions. It doesn't tell other members' talents, cooking, fishing or first aid, so those show once a member has run the addon, and stay as they were when that member was last online with it. Hover over a member for the full list, including a second talent set.

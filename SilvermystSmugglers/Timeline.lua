@@ -3,7 +3,7 @@
 -- Most are worked out from what is already shared: first clears and boss
 -- kills from the Guild Log, gold milestones from the bank, round numbers of
 -- things done together. The rest are records of their own: members reaching
--- the top level or joining, seen as they happen, and events members write.
+-- the top level or joining, bank tabs, the tabard, and events members write.
 
 local _, ns = ...
 local Util = ns.Util
@@ -19,10 +19,11 @@ local ROUND = {
     r = { "raids cleared together", { 5, 10, 25, 50, 100, 250, 500 } },
 }
 -- What each kind counts as for the filter, and its icon.
-Timeline.GROUPS = { f = "first", b = "first", g = "mile", n = "mile", l = "member", j = "member", w = "written" }
+Timeline.GROUPS = { f = "first", b = "first", g = "mile", n = "mile", t = "mile", c = "mile", l = "member", j = "member", w = "written" }
 local ICONS = {
     f = "INV_Misc_Key_03", b = "INV_Misc_Head_Dragon_01", g = "INV_Misc_Coin_02", n = "INV_Misc_Note_01",
     l = "Spell_Holy_HolyBolt", j = "INV_Banner_02", w = "INV_Scroll_03",
+    t = "INV_Misc_Bag_10", c = "INV_Shirt_GuildTabard_01",
 }
 
 local function Group(n)
@@ -129,10 +130,14 @@ function Timeline:Events()
     for key, rec in pairs(ns.Store:All("event")) do
         if rec.kind == "j" then
             joins[key] = rec
-        elseif rec.deleted ~= 1 and ICONS[rec.kind] then
+        elseif rec.deleted ~= 1 and ICONS[rec.kind] and rec.kind ~= "c" then
             add(rec.kind, rec.time, rec.title, rec.desc, rec.icon ~= "" and rec.icon)
             out[#out].key, out[#out].author = key, rec.author
         end
+    end
+    for _, c in ipairs(ns.Tabard:Events()) do
+        local e = add("c", c.time, c.title, c.desc)
+        e.key, e.author = c.key, ns.GUILD
     end
     FromJoins(add, joins)
     table.sort(out, function(a, b)
@@ -188,7 +193,8 @@ end
 function Timeline:Delete(key)
     local rec = ns.Store:Get("event", key)
     if not rec or not self:CanDelete(rec) then return false end
-    ns.Store:Put("event", key, { author = rec.author, kind = rec.kind, title = "", desc = "", icon = "", time = rec.time, deleted = 1 })
+    ns.Store:Put("event", key, { author = rec.author, kind = rec.kind, title = "", desc = "",
+        icon = rec.kind == "c" and rec.icon or "", time = rec.time, deleted = 1 }) -- (later tabards are told from this one)
     return true
 end
 

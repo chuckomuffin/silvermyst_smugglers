@@ -236,8 +236,8 @@ local function BuildTime(page)
     end)
     line:SetPoint("TOPLEFT", 0, -34)
     line:SetPoint("BOTTOMRIGHT")
-    line.empty:SetText("No major events yet. First clears, raid boss kills, gold milestones, members reaching level 60 and new members "
-        .. "land here by themselves. Add anything else worth remembering, like the day the guild was founded.")
+    line.empty:SetText("No major events yet. First clears, raid boss kills, gold milestones, bank tabs, tabards, members reaching level 60 "
+        .. "and new members land here by themselves. Add anything else worth remembering, like the day the guild was founded.")
     BuildForm(page)
 end
 

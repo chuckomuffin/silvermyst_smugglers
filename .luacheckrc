@@ -16,7 +16,7 @@ read_globals = {
     "AddonCompartmentFrame", "BackdropTemplateMixin", "C_AddOns", "C_ChatInfo", "C_GuildInfo", "C_Map", "C_QuestLog", "C_Timer",
     "CanEditOfficerNote", "CinematicDB", "CreateColor", "CreateFrame", "CreateFromMixins", "CreateVector2D", "DEFAULT_CHAT_FRAME",
     "Enum", "FadingFrame_Show", "GameTooltip", "GetBuildInfo", "GetCursorPosition", "GetGuildBankMoney",
-    "GetGuildBankMoneyTransaction", "GetGuildInfo", "GetGuildRosterInfo", "GetInstanceInfo", "GetNumGroupMembers",
+    "BuyGuildBankTab", "GetGuildBankMoneyTransaction", "GetGuildBankTabCost", "GetNumGuildBankTabs", "GetGuildInfo", "GetGuildRosterInfo", "GetInstanceInfo", "GetNumGroupMembers",
     "GetNumGuildBankMoneyTransactions", "GetNumGuildMembers", "GetQuestID", "GetRealZoneText", "GetServerTime", "GetTime",
     "GetTitleText", "GuildRoster", "InCombatLockdown", "IsAddOnLoaded", "IsGuildLeader", "IsInGuild", "IsInInstance", "IsInRaid",
     "MAX_GUILDBANK_TABS", "MapCanvasDataProviderMixin", "MapCanvasPinMixin", "Mixin", "OpenWorldMap", "QueryGuildBankLog",
