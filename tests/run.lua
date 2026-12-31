@@ -62,7 +62,7 @@ local function boot(net)
 end
 
 test("all addon files compile under Lua 5.1", function()
-    for _, f in ipairs({ "Util", "Core", "Self", "Roster", "Sync", "Bank", "UI" }) do
+    for _, f in ipairs({ "Util", "Core", "Self", "Roster", "Sync", "Bank", "ServerData", "ServerImport", "UI" }) do
         assert(loadfile("SilvermystLedger/" .. f .. ".lua"))
     end
 end)
@@ -361,6 +361,71 @@ test("/sml debug prints the client's answers", function()
     local said = table.concat(a.chat, "\n")
     assert(string.find(said, "stored as: Orsten Vahlamed"), said)
     assert(string.find(said, "spec read: Holy"), said)
+end)
+
+
+-- Guild server: ServerData.lua is written by the uploader (ledger-sync) and
+-- loaded by the game with the addon. tests/fixtures/ServerData.lua comes from
+-- the uploader's own tests, so both sides are checked against one file.
+local function loadServerData(client)
+    local chunk = assert(loadfile("tests/fixtures/ServerData.lua"))
+    setfenv(chunk, client.env)
+    chunk()
+end
+
+test("server data fills in members whose addon we have never heard from", function()
+    local net = H.Network.new()
+    local a = orsten(net) -- alone online: no in-game sync with Bonky
+    loadServerData(a)
+    boot(net)
+    local members = a:Guild().members
+    eq(count(members), 3, "no duplicates")
+    eq(members["Brother Bonky"].spec.name, "Retribution", "Bonky's spec from the server")
+    eq(members["Brother Bonky"].professions[1].name, "Mining", "Bonky's profession from the server")
+    eq(members["Brother Bonky"].rank, "Member", "own roster scan still wins for rank")
+    eq(members["Lil Glen"].officerNote, "", "officer note comes only from our own roster")
+    local snap = a:Guild().banks["Guild Bank"]
+    eq(snap.tabs[1].items[2589], 27, "bank items")
+    eq(snap.receivedFrom, "server", "bank source")
+    local said = table.concat(a.chat, "\n")
+    assert(string.find(said, "Loaded guild data from the server"), said)
+end)
+
+test("older server data never replaces newer data", function()
+    local net = H.Network.new()
+    local a = orsten(net)
+    loadServerData(a)
+    a.env.SilvermystLedgerDB = { guilds = { [GUILD] = { members = {
+        ["Brother Bonky"] = { name = "Brother Bonky", spec = { name = "Holy", points = "22/5/0" },
+            dataTime = 1799999999, race = "Dwarf" },
+    }, banks = { ["Guild Bank"] = { time = 1799999999, money = 1, tabs = {} } } } } }
+    boot(net)
+    eq(a:Guild().members["Brother Bonky"].spec.name, "Holy", "kept newer spec")
+    eq(a:Guild().banks["Guild Bank"].money, 1, "kept newer bank")
+end)
+
+test("server data for another guild is ignored, and each version merges once", function()
+    local net = H.Network.new()
+    local a = orsten(net, { guild = "Some Other Guild" })
+    loadServerData(a)
+    boot(net)
+    eq(a:Guild().members["Brother Bonky"].spec, nil, "nothing imported")
+    eq(a:Guild().banks, nil, "no bank imported")
+
+    local net2 = H.Network.new()
+    local b = orsten(net2)
+    loadServerData(b)
+    boot(net2)
+    eq(b.ns.ServerImport:Run(), nil, "second run of the same file does nothing")
+end)
+
+test("guild key with a realm still matches the server's guild name", function()
+    local net = H.Network.new()
+    local a = orsten(net)
+    boot(net)
+    local I = a.ns.ServerImport
+    assert(I:Matches({ guild = "Silvermyst Smugglers" }, "Silvermyst Smugglers-Forever"))
+    assert(not I:Matches({ guild = "Silvermyst" }, "Silvermyst Smugglers"))
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))

@@ -1,0 +1,26 @@
+# Silvermyst Ledger guild server.
+#
+#   docker compose up -d --build
+#   docker compose exec ledger /ledger-server add-guild "Silvermyst Smugglers"
+#
+# Put it behind HTTPS (your reverse proxy, or Caddy / a Cloudflare tunnel)
+# before opening it to the internet: the guild token is sent with every request.
+services:
+  ledger:
+    build: .
+    image: silvermyst-ledger
+    container_name: silvermyst-ledger
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Set to "1" only when a reverse proxy sits in front, so logs and the
+      # failed-login limit see the real client address.
+      LEDGER_TRUST_PROXY: "0"
+    volumes:
+      # A named volume, so the container's non-root user owns it. Back it up
+      # with: docker compose cp ledger:/data ./ledger-backup
+      - ledger-data:/data
+
+volumes:
+  ledger-data:
