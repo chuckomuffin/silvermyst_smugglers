@@ -60,6 +60,7 @@ function Region:SetHeight(h) self.h = h end
 function Region:SetAlpha(a) self.alpha = a end
 function Region:SetColorTexture(r, g, b, a) self.fill = { r, g, b, a or 1 } end
 function Region:SetTexture(t) self.texture = t end
+function Region:IsVisible() return self.shown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible()) end
 function Region:SetGradient(_, a, b) self.gradient = { a, b } end
 function Region:SetScale(s) self.scale = s end
 function Region:GetHighlightTexture() return self.glow end

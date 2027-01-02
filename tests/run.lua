@@ -934,6 +934,60 @@ test("the tabard's designs and changes are in the Timeline", function()
     same(Titles(a, "c"), "The guild tabard was changed", "one") same(Titles(b, "c"), "The guild tabard was changed", "for both")
 end)
 
+test("a member's page: bio, journal entries and storied items", function()
+    local net = H.Network()
+    local a, b, w = Player(net, 1, { officer = true }), Player(net, 2), Player(net, 3)
+    a:Login() b:Login() w:Login()
+    b:Loot(10) net:Advance(10)
+    b.ns.Items:Save(nil, "Widow's Kiss", "", b.bags[1].guid, 10, "Worn Cutlass")
+    b.ns.Journal:Save(nil, "Low tide", "words") a.ns.Journal:Save(nil, "Mine alone", "other")
+    net:Advance(60)
+    local function Press(c, label) for _, f in ipairs(c.frames) do
+        if f.label and f.label.text == label and f:IsVisible() then f:Click() return true end end return false end
+    local function Row(c, name) for _, f in ipairs(c.frames) do
+        if f.item and f.cells and f.item.name == name and f:IsVisible() then f:Click() return end end error("no row " .. name) end
+    local function Texts(c) local out = {} local function Walk(f) if f.shown then out[#out + 1] = type(f.text) == "string" and f.text or ""
+        for _, k in ipairs(f.children) do Walk(k) end if f.child then Walk(f.child) end end end
+        Walk(c.env.SilvermystSmugglersWindow) return table.concat(out, "\n") end
+    local function Open(c, title) for _, f in ipairs(c.frames) do local r = f.item and f.item.rec
+        if r and (r.title == title or r.name == title) and f:IsVisible() then f:Click() return end end error("no " .. title) end
+    -- Your own page, and writing on it.
+    b:Slash("roster") Row(b, "Brother Bonky")
+    check(Press(b, "Write"), "write") check(not Press(b, "All members"), "no way off while writing")
+    for _, f in ipairs(b.frames) do if f.kind == "EditBox" and f.multi and f:IsVisible() then f:SetText("Born at sea.\nDied twice.") end end
+    b.ns:Tell("roster", {}) check(Texts(b):find("Died twice", 1, true), "an update leaves your words alone")
+    check(Press(b, "Save"), "save") net:Advance(10)
+    same(a.ns.MemberInfo:Bio("Brother Bonky"), "Born at sea.\nDied twice.", "shared")
+    -- Somebody else's.
+    a:Slash("roster") Row(a, "Brother Bonky")
+    local text = Texts(a)
+    for _, want in ipairs({ "About Brother Bonky", "Born at sea", "Low tide", "Widow's Kiss", "Level 30" }) do
+        check(text:find(want, 1, true), want)
+    end
+    check(not text:find("Mine alone", 1, true), "only their entries")
+    check(not Press(a, "Write") and not Press(a, "Change"), "only they write it")
+    Open(a, "Low tide") check(Texts(a):find("words", 1, true), "the entry opens")
+    a:Slash("roster") Open(a, "Widow's Kiss") check(Texts(a):find("Worn Cutlass", 1, true), "the item opens")
+    -- An officer may remove a bio, others may not.
+    check(not w.ns.MemberInfo:ClearBio("Brother Bonky"), "not by others")
+    a:Slash("roster") check(Press(a, "Remove") and Press(a, "Sure?"), "removed")
+    net:Advance(5) same(b.ns.MemberInfo:Bio("Brother Bonky"), "", "gone for all")
+    check(Press(a, "All members"), "back") Row(a, "Sharon Matitz") check(Texts(a):find("haven't written", 1, true), "an empty page")
+end)
+
+test("a 2.7 copy doesn't chatter over bios", function()
+    local net = H.Network()
+    local a, b = Player(net, 1), Player(net, 2)
+    a:Login() b:Login()
+    local S = b.ns.Store
+    for i = #S.ORDER, 1, -1 do if S.ORDER[i] == "bio" then table.remove(S.ORDER, i) end end
+    net:Advance(15) a.ns.MemberInfo:SaveBio("Me.") b.ns.Journal:Save(nil, "Old", "words") net:Advance(90)
+    same(Count(a.ns.Store:All("journal")), 1, "the entry came")
+    local before = net.sent
+    a.ns.Sync:Hello(true) b.ns.Sync:Hello(true) net:Advance(60)
+    check(net.sent - before <= 4, "quiet: " .. (net.sent - before))
+end)
+
 test("a story is written in the window and shows in the tooltip", function()
     local net = H.Network()
     local a, b = Player(net, 1), Player(net, 2)
@@ -1097,7 +1151,7 @@ test("a 2.4 copy doesn't chatter over items", function()
     local a, b = Player(net, 1), Player(net, 2)
     a:Login() b:Login()
     local S = b.ns.Store
-    for i = #S.ORDER, 1, -1 do if S.ORDER[i] == "item" or S.ORDER[i] == "hold" then table.remove(S.ORDER, i) end end
+    for i = #S.ORDER, 1, -1 do if S.ORDER[i] == "item" or S.ORDER[i] == "hold" or S.ORDER[i] == "bio" then table.remove(S.ORDER, i) end end
     net:Advance(15)
     a.ns.Items:Save(nil, "Kept", "", a.bags[a:Loot(10)].guid, 10, "") b.ns.Journal:Save(nil, "Old", "words")
     net:Advance(60)

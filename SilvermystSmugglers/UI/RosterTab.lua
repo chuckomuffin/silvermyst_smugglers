@@ -9,6 +9,7 @@ local want = {} -- the filters picked: text, class, online
 local sortBy, backwards = "level", false
 local heads = {}
 local Refresh
+local all, member               -- the list of everyone, and one member's page
 
 local function Talent(m)
     local tree = Roster:TalentText(m.talents):match("%a.*$") -- (by main tree; those without one last)
@@ -49,10 +50,20 @@ local function Tip(row)
     else
         Line("Talents, cooking, fishing and first aid show once this member has run the addon.")
     end
+    GameTooltip:AddLine("Click for their page.", 0.65, 0.65, 0.62, true)
     GameTooltip:Show()
 end
 
-local function Build(page)
+local function Build(tab)
+    local page = CreateFrame("Frame", nil, tab)
+    page:SetAllPoints()
+    all = page
+    member = ns.MemberPage:Build(tab, function()
+        member:Hide()
+        all:Show()
+        Refresh()
+    end)
+    member:Hide()
     local function Ask() if C_GuildInfo then Util.Try(C_GuildInfo.GuildRoster) end end
     page:SetScript("OnShow", Ask)
     Ask()
@@ -110,6 +121,11 @@ local function Build(page)
             row.cells[c.id] = t
         end
         row:SetScript("OnEnter", Tip)
+        row:SetScript("OnClick", function(self)
+            GameTooltip:Hide()
+            all:Hide()
+            ns.MemberPage:Show(self.item.name)
+        end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end, function(row, m)
         local color = m.classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.classFile]
@@ -129,8 +145,9 @@ local function Build(page)
 end
 
 function Refresh(fromTop)
-    local out, here, all = {}, 0, Roster:Members()
-    for _, m in ipairs(all) do
+    if member:IsShown() then ns.MemberPage:Refresh() return end
+    local out, here, everyone = {}, 0, Roster:Members()
+    for _, m in ipairs(everyone) do
         if m.online then here = here + 1 end
         local ok = (not want.class or m.class == want.class) and (not want.online or m.online)
         if ok and (want.text or "") ~= "" then
@@ -152,9 +169,9 @@ function Refresh(fromTop)
     for id, b in pairs(heads) do b.text:Color(id == sortBy and "gold" or "soft") end
     classes:SetValue(want.class)
     online:Refresh()
-    count:SetText((#out == #all and "" or #out .. " shown, ") .. here .. " online of " .. #all .. " members")
-    list.empty:SetText(#all > 0 and "Nobody fits these filters." or "The game hasn't sent the guild's roster yet.")
+    count:SetText((#out == #everyone and "" or #out .. " shown, ") .. here .. " online of " .. #everyone .. " members")
+    list.empty:SetText(#everyone > 0 and "Nobody fits these filters." or "The game hasn't sent the guild's roster yet.")
     list:SetItems(out, fromTop)
 end
 
-UI:AddTab(6, Build, function() Refresh() end, { "roster", "char" })
+UI:AddTab(6, Build, function() Refresh() end, { "roster", "char", "bio", "journal", "item", "hold" })

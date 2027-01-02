@@ -9,7 +9,7 @@ A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On c
 - **Timeline**: the guild's major events, most of them found by the addon, and any that members add.
 - **RP Journal**: first-person entries that everyone can read.
 - **Items**: give an item a name and a story, seen in its tooltip by every guildmate with the addon. They follow the item when it is traded or mailed.
-- **Roster**: every member's level, rank, class, professions and talent points, to sort, filter and search.
+- **Roster**: every member's level, rank, class, professions and talent points, to sort, filter and search. Click a member for their page: bio, journal entries and storied items.
 - **Syncing**: copies of the addon keep each other up to date in game. There is nothing else to run.
 - **Options**: four visual styles, window size, window sounds, Locale cards, and what is announced in chat.
 
@@ -61,6 +61,8 @@ To mark a place you aren't standing in, open the world map, press the round **Ma
 - *Everything else* (the guild bank, a member without the addon, somebody outside the guild): the story doesn't follow by itself, but it stays in the records. Its writer, its keeper or an officer types who has it under **Somebody else has it?**, and that member shows which item it is.
 - Items that stack can't carry a story. The writer and officers can change a story; they and the keeper can remove it.
 - The tooltip in your own bags goes by the exact item. On somebody you inspect, in a trade or in the mailbox the game only tells the kind of item, so there it goes by who has it, and says so. Links in chat don't show the story.
+
+**Member pages.** Click a name in the Roster. Each member writes their own bio there; an officer can remove one.
 
 **Action bar shortcut.** **Make a shortcut** in Options makes a general macro named "Smugglers" that runs `/sms`, and puts it on your cursor. Click an action bar slot to place it. The game doesn't allow this during a fight.
 

@@ -147,6 +147,7 @@ for i, t in ipairs({ { "Widow's Kiss", "Taken off a customs man at Moonrise Land
     if i == 1 then blade = key c.ns.Store:Put("hold", key, { owner = "Orsten Vahlamed", guid = c.bags[1].guid, open = 0, how = "t", giver = "Lil Glen", sent = now, past = "Brother Bonky,Lil Glen" }) end
     if i == 3 then c.ns.Items:Give(key, "Rex Ironsight") end
 end
+c.ns.MemberInfo:SaveBio("Three winters on the Commodore's ship before it was mine.\n\nI keep the ledger, the keys and my word, in that order. Ask me about anything but the scar.")
 local UI = c.ns.UI
 local Seen
 function Seen(f) return not f or f.shown and Seen(f.parent) end
@@ -165,6 +166,11 @@ for _, style in ipairs(c.ns.Widgets.STYLES) do
         UI:Open(i)
         Page(style.id .. "-" .. name, c.env.SilvermystSmugglersWindow)
     end
+    UI:Open(6)
+    for _, f in ipairs(c.frames) do if f.item and f.cells and f.item.name == "Orsten Vahlamed" then f:Click() break end end
+    net:Advance(1)
+    Page(style.id .. "-member", c.env.SilvermystSmugglersWindow)
+    Click("All members")
     UI:ShowTimeline()
     net:Advance(1)
     Page(style.id .. "-timeline", c.env.SilvermystSmugglersWindow)
