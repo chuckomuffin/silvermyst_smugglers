@@ -19,7 +19,7 @@ local quiet = {} -- (methods whose effect the tests don't look at)
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing
     EnableMouse EnableMouseWheel SetAutoFocus SetTextInsets SetMaxBytes SetSpacing SetShadowColor SetShadowOffset
     SetMaxLines SetTexCoord SetFrameLevel RegisterForClicks ClearFocus SetEnabled
-    LockHighlight UnlockHighlight HighlightText]]):gmatch("%S+") do
+    LockHighlight UnlockHighlight HighlightText SetBlendMode SetHighlightTexture]]):gmatch("%S+") do
     quiet[name] = true
     Region[name] = function() end
 end
@@ -286,9 +286,10 @@ function Client:Env()
     env.GetCursorPosition = function() return c.cursor or 0, 300 end
     env.SECRET = {}
     env.issecretvalue = function(v) return v == env.SECRET end
-    env.hooksecurefunc = function(name, fn)
-        local old = env[name]
-        env[name] = function(...) old(...) fn(...) end
+    env.hooksecurefunc = function(on, name, fn)
+        if type(on) == "string" then on, name, fn = env, on, name end
+        local old = on[name]
+        on[name] = function(...) old(...) fn(...) end
     end
     env.C_Timer = { After = function(s, fn) table.insert(c.timers, { at = c.clock + s, fn = fn }) end }
     env.C_ChatInfo = {
@@ -423,11 +424,26 @@ function Client:Env()
     env.MapCanvasPinMixin = { SetPosition = function(p, x, y) p.at = { x, y } end, UseFrameLevelType = function() end,
         SetScalingLimits = function() end }
     env.MapCanvasDataProviderMixin = { GetMap = function() return env.WorldMapFrame end }
+    env.tremove = table.remove
     local map = New(c, "Frame", env.UIParent, "WorldMapFrame")
+    map:SetSize(700, 500) map:SetPoint("CENTER")
     map.shown, map.pins, map.mapID = true, {}, 1
     map.ScrollContainer = New(c, "Frame", map)
+    map.ScrollContainer:SetAllPoints()
     map.ScrollContainer.GetNormalizedCursorPosition = function() return 0.25, 0.75 end
     map.AddDataProvider = function(_, p) map.provider = p end
+    map.GetCanvasContainer = function() return map.ScrollContainer end
+    map.OnMapChanged = function() end
+    env.WorldMapTrackingPinButtonMixin = { OnLoad = function() end }
+    local pin = New(c, "Button", map) -- (the game's own button, as Forever places it)
+    pin.OnLoad = env.WorldMapTrackingPinButtonMixin.OnLoad
+    pin:SetSize(32, 32)
+    pin:SetPoint("TOPLEFT", map.ScrollContainer, "TOPLEFT", 3, 0)
+    pin.relativeFrame = map.ScrollContainer
+    map.overlayFrames = { pin }
+    c.sounds = {}
+    env.SOUNDKIT = { IG_SPELLBOOK_OPEN = 829, IG_SPELLBOOK_CLOSE = 830 }
+    env.PlaySound = function(id) table.insert(c.sounds, id) end
     map.GetMapID = function() return map.mapID end
     map.RemoveAllPinsByTemplate = function() map.pins = {} end
     map.AcquirePin = function(_, _, ...)

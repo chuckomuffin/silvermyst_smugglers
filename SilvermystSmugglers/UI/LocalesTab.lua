@@ -166,7 +166,7 @@ local function Build(page)
     local onMap = W.Button(page, "Mark on the map", 130, function()
         if InCombatLockdown() then ns:Print("The map can't be opened from here in combat.") return end
         if OpenWorldMap then OpenWorldMap() end
-        ns:Print("Press Mark Locale at the map's bottom left, then click the spot.")
+        ns:Print("Press the round Mark Locale button at the map's top left, then click the spot.")
     end)
     onMap:SetPoint("LEFT", here, "RIGHT", 8, 0)
     list = W.List(page, 46, function(row)

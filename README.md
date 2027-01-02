@@ -11,7 +11,7 @@ A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On c
 - **Items**: give an item a name and a story, seen in its tooltip by every guildmate with the addon. They follow the item when it is traded or mailed.
 - **Roster**: every member's level, rank, class, professions and talent points, to sort, filter and search.
 - **Syncing**: copies of the addon keep each other up to date in game. There is nothing else to run.
-- **Options**: four visual styles, window size, Locale cards, and what is announced in chat.
+- **Options**: four visual styles, window size, window sounds, Locale cards, and what is announced in chat.
 
 ## Install
 
@@ -32,7 +32,7 @@ Copy the `SilvermystSmugglers` folder into `World of Warcraft/_forever_/Interfac
 | `/sms quiet` | Chat notices about new entries, on or off |
 | `/sms status` | What to paste when something looks wrong |
 
-To mark a place you aren't standing in, open the world map, press **Mark Locale** at the bottom left, and click the spot.
+To mark a place you aren't standing in, open the world map, press the round **Mark Locale** button (a map icon) in the column at the top left, and click the spot.
 
 ## Good to know
 
@@ -79,3 +79,5 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
     lua5.1 tests/render.lua <folder>  # draws each screen in each style as a web page (the game's art is a stand-in)
 
 For a release, raise the version in both `SilvermystSmugglers.toc` and `Core.lua`; update notices compare it.
+
+The `Libs` folder holds two small libraries by others, each with its own license: LibStub (public domain) and [Krowi_WorldMapButtons](https://github.com/TheKrowi/Krowi_WorldMapButtons) (BSD 3-Clause), which lines up the round buttons of different addons on the world map.

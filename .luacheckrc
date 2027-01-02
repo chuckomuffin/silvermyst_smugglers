@@ -1,7 +1,7 @@
 std = "lua51"
 max_line_length = 140
 unused_args = false
-exclude_files = { ".github" }
+exclude_files = { ".github", "SilvermystSmugglers/Libs" }
 files["tests"] = { globals = { "loadfile" } }
 globals = { "SilvermystSmugglersDB", "SilvermystLocalePinMixin", "SLASH_SILVERMYSTSMUGGLERS1", "SLASH_SILVERMYSTSMUGGLERS2", "SlashCmdList" }
 read_globals = {
@@ -12,6 +12,7 @@ read_globals = {
     "AutoLootMailItem", "C_Container", "C_Cursor", "C_Item", "ClearCursor", "GetInboxHeaderInfo", "GetInboxItem", "GetInboxNumItems",
     "GetInventoryItemID", "GetSendMailItem", "GetTradePlayerItemInfo", "ItemLocation", "SendMail", "TakeInboxItem",
     "TooltipDataProcessor", "TradeFrameRecipientNameText",
+    "LibStub", "PlaySound", "SOUNDKIT",
     "RAID_CLASS_COLORS", "Settings", "SettingsPanel", "UnitClass",
     "AddonCompartmentFrame", "BackdropTemplateMixin", "C_AddOns", "C_ChatInfo", "C_GuildInfo", "C_Map", "C_QuestLog", "C_Timer",
     "CanEditOfficerNote", "CinematicDB", "CreateColor", "CreateFrame", "CreateFromMixins", "CreateVector2D", "DEFAULT_CHAT_FRAME",

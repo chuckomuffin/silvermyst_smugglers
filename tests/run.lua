@@ -401,7 +401,11 @@ test("Locales show on their map and the continent, and can be marked there", fun
     check(a.env.SilvermystSmugglersWindow:IsShown(), "a click opens it")
     local catcher
     for _, f in ipairs(map.ScrollContainer.children) do if f.kind == "Button" then catcher = f end end
-    catcher:Click("LeftButton")
+    a.env.SilvermystSmugglersWindow:Hide()
+    local round = a.env.Krowi_WorldMapButtons2
+    round:Click() check(catcher:IsShown(), "waiting for the spot") round:Click() check(not catcher:IsShown(), "and not")
+    round:Run("OnEnter") round:Click() catcher:Click("RightButton") check(not catcher:IsShown(), "stopped")
+    round:Click() catcher:Click("LeftButton")
     same(a.env.SilvermystSmugglersWindow.shown, true, "the form opens")
     check(a.ns.Store:Get("locale", key), "still there")
 end)
@@ -419,6 +423,46 @@ local function TurnIn(p, id, title)
     p:Fire("QUEST_COMPLETE")
     p:Fire("QUEST_TURNED_IN", id, 100, 100)
 end
+
+test("the map button joins the column of round buttons", function()
+    local a = Player(H.Network(), 1)
+    -- Another addon with the same library, before us and after us.
+    local function Other()
+        local b = a.env.LibStub("Krowi_WorldMapButtons-1.4"):Add(nil, "Button")
+        b.Refresh = function() end
+        b:SetSize(32, 32)
+        return b
+    end
+    for _, file in ipairs({ "LibStub/LibStub.lua", "Krowi_WorldMapButtons/Krowi_WorldMapButtons.lua" }) do
+        local chunk = assert(loadfile("SilvermystSmugglers/Libs/" .. file)) setfenv(chunk, a.env) chunk()
+    end
+    local one = Other()
+    a:Login()
+    local two, map = Other(), a.env.WorldMapFrame
+    local ours = a.env.Krowi_WorldMapButtons3
+    local function Tops()
+        local _, _, _, edge = map.ScrollContainer:Rect()
+        local out = {}
+        for i, b in ipairs({ map.overlayFrames[1], one, ours, two }) do
+            local l, _, _, t = b:Rect()
+            out[i] = b.shown and (l - (map:Rect())) .. ":" .. edge - t or "-"
+        end
+        return table.concat(out, " ")
+    end
+    map:OnMapChanged() same(Tops(), "3:0 3:32 3:64 3:96", "one below the other")
+    one:Hide() map:OnMapChanged() same(Tops(), "3:0 - 3:32 3:64", "closing the gap")
+    a.guild = "Somebody Else" map:OnMapChanged() same(Tops(), "3:0 - - 3:32", "not for other guilds")
+end)
+
+test("the window opens and closes with a sound, if wanted", function()
+    local a = Player(H.Network(), 1):Login()
+    local function Heard() local s = table.concat(a.sounds, " ") a.sounds = {} a.env.PlaySound = function(id) table.insert(a.sounds, id) end return s end
+    a:Slash("") same(Heard(), "829", "open") a.ns.UI:Open(3) same(Heard(), "", "another tab")
+    local w = a.env.SilvermystSmugglersWindow
+    w:Run("OnHide") w:Run("OnShow") same(Heard(), "", "the interface hidden and back")
+    a:Slash("") same(Heard(), "830", "close")
+    a.ns.db.settings.sounds = false a:Slash("") a:Slash("") same(Heard(), "", "off")
+end)
 
 test("quests done together are logged once", function()
     local net = H.Network()
