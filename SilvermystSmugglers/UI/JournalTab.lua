@@ -112,4 +112,9 @@ local function Build(page)
     BuildWriter(page)
 end
 
+function UI:ShowEntry(key)
+    if not writing then picked = key end
+    self:Open(4)
+end
+
 UI:AddTab(4, Build, Refresh, { "journal" })

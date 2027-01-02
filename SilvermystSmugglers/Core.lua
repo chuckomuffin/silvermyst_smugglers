@@ -4,13 +4,14 @@ local ADDON, ns = ...
 local Util = ns.Util
 
 ns.GUILD = "Silvermyst Smugglers"
-ns.VERSION = "2.6.0"
+ns.VERSION = "2.8.0"
 
 local DEFAULTS = {
     cards = "auto",        -- auto: Cinematic's card when it can, else ours; own; off
     mapPins = true,
     style = "forever",     -- UI/Styles.lua
     scale = 1,             -- the window's size
+    sounds = true,         -- a book's as the window opens and closes
     cardSeconds = 5,       -- how long our own card stays
     -- A chat line when something new arrives from a guildmate:
     sayLocale = true, sayJournal = true, sayLog = true, sayEvent = true,

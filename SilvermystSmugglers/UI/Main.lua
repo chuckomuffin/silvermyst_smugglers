@@ -97,6 +97,20 @@ local function Build()
     end)
     window:HookScript("OnHide", W.ClosePopup)
     window:Hide()
+    -- (Hiding the whole interface runs these too, but leaves the window shown in itself.)
+    local opened = false
+    local function Sound(name)
+        if ns.db.settings.sounds and SOUNDKIT and SOUNDKIT[name] then PlaySound(SOUNDKIT[name]) end
+    end
+    window:HookScript("OnShow", function()
+        if not opened then Sound("IG_SPELLBOOK_OPEN") end
+        opened = true
+    end)
+    window:HookScript("OnHide", function()
+        if window:IsShown() then return end
+        if opened then Sound("IG_SPELLBOOK_CLOSE") end
+        opened = false
+    end)
 end
 
 function UI:SetScale(scale)

@@ -9,9 +9,9 @@ A World of Warcraft: Forever addon for one guild, the Silvermyst Smugglers. On c
 - **Timeline**: the guild's major events, most of them found by the addon, and any that members add.
 - **RP Journal**: first-person entries that everyone can read.
 - **Items**: give an item a name and a story, seen in its tooltip by every guildmate with the addon. They follow the item when it is traded or mailed.
-- **Roster**: every member's level, rank, class, professions and talent points, to sort, filter and search.
+- **Roster**: every member's level, rank, class, professions and talent points, to sort, filter and search. Click a member for their page: bio, journal entries and storied items.
 - **Syncing**: copies of the addon keep each other up to date in game. There is nothing else to run.
-- **Options**: four visual styles, window size, Locale cards, and what is announced in chat.
+- **Options**: four visual styles, window size, window sounds, Locale cards, and what is announced in chat.
 
 ## Install
 
@@ -32,7 +32,7 @@ Copy the `SilvermystSmugglers` folder into `World of Warcraft/_forever_/Interfac
 | `/sms quiet` | Chat notices about new entries, on or off |
 | `/sms status` | What to paste when something looks wrong |
 
-To mark a place you aren't standing in, open the world map, press **Mark Locale** at the bottom left, and click the spot.
+To mark a place you aren't standing in, open the world map, press the round **Mark Locale** button (a map icon) in the column at the top left, and click the spot.
 
 ## Good to know
 
@@ -62,6 +62,8 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
 - Items that stack can't carry a story. The writer and officers can change a story; they and the keeper can remove it.
 - The tooltip in your own bags goes by the exact item. On somebody you inspect, in a trade or in the mailbox the game only tells the kind of item, so there it goes by who has it, and says so. Links in chat don't show the story.
 
+**Member pages.** Click a name in the Roster. Each member writes their own bio there; an officer can remove one.
+
 **Action bar shortcut.** **Make a shortcut** in Options makes a general macro named "Smugglers" that runs `/sms`, and puts it on your cursor. Click an action bar slot to place it. The game doesn't allow this during a fight.
 
 **Visual styles.** WoW Forever, the default, is built from the game's own window and button art. The others are Moonlit Harbor (dark blue), Captain's Chart (ink on paper) and Class Colors (charcoal with your class's color). Changing style takes effect at once.
@@ -79,3 +81,5 @@ To mark a place you aren't standing in, open the world map, press **Mark Locale*
     lua5.1 tests/render.lua <folder>  # draws each screen in each style as a web page (the game's art is a stand-in)
 
 For a release, raise the version in both `SilvermystSmugglers.toc` and `Core.lua`; update notices compare it.
+
+The `Libs` folder holds two small libraries by others, each with its own license: LibStub (public domain) and [Krowi_WorldMapButtons](https://github.com/TheKrowi/Krowi_WorldMapButtons) (BSD 3-Clause), which lines up the round buttons of different addons on the world map.
